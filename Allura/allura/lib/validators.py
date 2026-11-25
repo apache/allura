@@ -59,7 +59,7 @@ class NonPrivateUrl(URL):
         self.enforce_schemes = enforce_schemes
         self.ip = None
 
-    # prevents private IPs
+    # only allows globally routable IPs (not private, loopback, link-local, CGNAT, multicast, etc)
     def _convert_to_python(self, value, state):
         value = super()._convert_to_python(value, state)
 
@@ -78,7 +78,7 @@ class NonPrivateUrl(URL):
         for info in addr_info:
             host_ip = info[4][0]
             parse_ip = ip_address(host_ip)
-            if parse_ip and parse_ip.is_private:
+            if not parse_ip.is_global or parse_ip.is_multicast:
                 raise fev.Invalid("Invalid URL.", value, state)
 
         self.ip = ip_address(addr_info[0][4][0])

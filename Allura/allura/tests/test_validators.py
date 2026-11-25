@@ -295,6 +295,32 @@ class TestUrlValidator:
         assert str(cm.value) == 'That is not a valid URL'
 
 
+class TestNonPrivateUrl:
+
+    def setup_method(self, method):
+        _setup_method()
+
+    @pytest.mark.parametrize('addr', [
+        '10.0.0.5', '127.0.0.1', '169.254.169.254', '100.64.1.1', '100.100.100.200', '224.0.0.1', '0.0.0.0', '::1',
+        'fe80::1%eth0', '::ffff:100.64.0.1',
+    ])
+    def test_rejects(self, addr):
+        with patch('socket.getaddrinfo', return_value=[(None, None, None, None, (addr, 0))]), \
+                pytest.raises(fe.Invalid):
+            v.NonPrivateUrl().to_python('http://example.com/')
+
+    def test_rejects_if_any_addr_internal(self):
+        infos = [(None, None, None, None, ('93.184.215.14', 0)), (None, None, None, None, ('100.64.1.1', 0))]
+        with patch('socket.getaddrinfo', return_value=infos), pytest.raises(fe.Invalid):
+            v.NonPrivateUrl().to_python('http://example.com/')
+
+    def test_allows_public(self):
+        val = v.NonPrivateUrl()
+        with patch('socket.getaddrinfo', return_value=[(None, None, None, None, ('93.184.215.14', 0))]):
+            assert val.to_python('http://example.com/') == 'http://example.com/'
+        assert str(val.ip) == '93.184.215.14'
+
+
 class TestNonHttpUrlValidator:
     val = v.NonHttpUrl
 
