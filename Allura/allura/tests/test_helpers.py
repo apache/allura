@@ -21,6 +21,7 @@ import urllib.request
 from unittest import skipIf
 from os import path
 from datetime import datetime, timedelta
+from ipaddress import ip_address
 import time
 
 import PIL
@@ -835,6 +836,16 @@ def test_querystring():
             'https://mysite.com/p/test/foobar/p/test/foobar?page=2&limit=5&count=100')
     assert (h.querystring(req, dict(page=5, limit=2, count=None)) ==
             'https://mysite.com/p/test/foobar/p/test/foobar?page=5&limit=2')
+
+
+def test_url_with_ip():
+    ip4, ip6 = ip_address('93.184.215.14'), ip_address('2606:2800::1')
+    assert h.url_with_ip('svn://example.com/repo', ip4) == 'svn://93.184.215.14/repo'
+    assert h.url_with_ip('http://u:p@example.com:8080/r?x=1', ip4) == 'http://u:p@93.184.215.14:8080/r?x=1'
+    assert h.url_with_ip('git://example.com/r.git', ip6) == 'git://[2606:2800::1]/r.git'
+    assert h.url_with_ip('https://example.com/repo', ip4) == 'https://example.com/repo'
+    assert h.url_with_ip('svn+ssh://example.com/repo', ip4) == 'svn+ssh://example.com/repo'
+    assert h.url_with_ip('svn://example.com/repo', None) == 'svn://example.com/repo'
 
 
 def test_clean_html():

@@ -38,6 +38,7 @@ from collections import defaultdict
 import shlex
 import socket
 from io import BytesIO
+from ipaddress import IPv4Address, IPv6Address
 import html
 import html5lib
 import html5lib.serializer
@@ -1165,6 +1166,23 @@ class NotInternalHTTPHandler(urllib.request.HTTPHandler):
             return self.do_open(UseKnownIPHTTPConnection, req, known_ip_to_use=str(ipValidator.ip))
         else:
             return super().http_open(req)
+
+
+def url_with_ip(url: str, ip: IPv4Address | IPv6Address | None) -> str:
+    """
+    Replace the hostname with an IP we already validated, so a subprocess (svnsync, git) can't resolve it to
+    something else (DNS rebinding).  https is left as-is since cert validation is tied to the hostname.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if ip is None or parts.scheme not in ('http', 'svn', 'git'):
+        return url
+    userinfo = parts.netloc.rpartition('@')[0]
+    netloc = f'[{ip}]' if ip.version == 6 else str(ip)
+    if userinfo:
+        netloc = f'{userinfo}@{netloc}'
+    if parts.port:
+        netloc = f'{netloc}:{parts.port}'
+    return parts._replace(netloc=netloc).geturl()
 
 
 def _build_http_only_opener() -> urllib.request.OpenerDirector:

@@ -584,8 +584,9 @@ class Repository(Artifact, ActivityObject):
             source = source_path
         else:
             # could be git:// svn+ssh:// many things for scheme, so enforce_schemes=None
-            v.NonPrivateUrl(enforce_schemes=None).to_python(source_url)
-            source = source_url
+            validator = v.NonPrivateUrl(enforce_schemes=None)
+            validator.to_python(source_url)
+            source = h.url_with_ip(source_url, validator.ip)
         self._impl.clone_from(source)
         log.info('... %r cloned', self)
         g.post_event('repo_cloned', source_url, source_path)

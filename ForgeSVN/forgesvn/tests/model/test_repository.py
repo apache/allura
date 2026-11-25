@@ -806,6 +806,14 @@ class TestRepo(_TestWithRepo):
         self.repo._impl.clone_from.assert_called_with('/tmp/svn/srcpath')
         post_event.assert_called_once_with('repo_cloned', 'srcurl', '/tmp/svn/srcpath')
 
+    @mock.patch('allura.model.repository.g.post_event')
+    @mock.patch('allura.lib.validators.socket.getaddrinfo')
+    def test_init_as_clone_pins_ip(self, getaddrinfo, post_event):
+        getaddrinfo.return_value = [(None, None, None, None, ('93.184.215.14', 0))]
+        self.repo.init_as_clone(None, None, 'svn://rebind.example.com/repo')
+        self.repo._impl.clone_from.assert_called_with('svn://93.184.215.14/repo')
+        assert self.repo.upstream_repo.url == 'svn://rebind.example.com/repo'
+
     def test_latest(self):
         ci = mock.Mock()
         self.repo._impl.commit = mock.Mock(return_value=ci)
