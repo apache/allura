@@ -282,7 +282,8 @@ class SVNImplementation(M.RepositoryImplementation):
                         raise SVNCalledProcessError(cmd, returncode, stdout, stderr)
                 return fail_count
             set_hook('pre-revprop-change')
-            fail_count = retry_cmd(['svnsync', 'init', self._url, source_url])
+            # --non-interactive so an untrusted https cert is rejected, not accepted via check_call's stdin
+            fail_count = retry_cmd(['svnsync', '--non-interactive', 'init', self._url, source_url])
             fail_count = retry_cmd(['svnsync', '--non-interactive', 'sync', self._url], fail_count=fail_count)
             clear_hook('pre-revprop-change')
 

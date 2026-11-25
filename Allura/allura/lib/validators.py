@@ -57,6 +57,7 @@ class NonPrivateUrl(URL):
     def __init__(self, enforce_schemes: Collection[str] | None = ('http', 'https'), *args, **kw):
         super().__init__(*args, **kw)
         self.enforce_schemes = enforce_schemes
+        self.ip = None
 
     # prevents private IPs
     def _convert_to_python(self, value, state):
