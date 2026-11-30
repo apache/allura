@@ -204,7 +204,7 @@ pygments==2.21.0
     # via
     #   -r requirements.in
     #   pytest
-pymongo==4.20.1
+pymongo==4.20.2
     # via
     #   -r requirements.in
     #   activitystream
