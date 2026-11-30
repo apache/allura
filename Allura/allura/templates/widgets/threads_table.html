@@ -26,12 +26,12 @@
     <thead>
       <tr>
         {% if not c.user.is_anonymous() and allow_subscriptions %}
-          <th>{{ g.icons['mail'].render(tag='span', title='Subscriptions') }}</th>
+          <th scope="col">{{ g.icons['mail'].render(tag='span', title='Subscriptions') }}</th>
         {% endif %}
-        <th class="topic">Topic</th>
-        <th>Posts</th>
-        <th>Views</th>
-        <th>Last Post</th>
+        <th scope="col" class="topic">Topic</th>
+        <th scope="col">Posts</th>
+        <th scope="col">Views</th>
+        <th scope="col">Last Post</th>
       </tr>
     </thead>
     <tbody class="forum-list">
