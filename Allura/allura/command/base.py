@@ -30,7 +30,7 @@ import ming
 from allura.config.app_cfg import base_config
 from allura.lib.decorators import task
 from allura.lib import helpers as h
-from allura.lib.utils import configure_ming
+from allura.lib.utils import configure_ming, share_activitystream_engine
 
 log = None
 
@@ -106,6 +106,7 @@ class Command(command.Command, metaclass=MetaParserDocstring):
             configure_ming(conf)
             if asbool(conf.get('activitystream.recording.enabled', False)):
                 activitystream.configure(**h.convert_bools(conf, prefix='activitystream.'))
+                share_activitystream_engine()
             tg.tmpl_context.user = M.User.anonymous()
         else:
             # Probably being called from another script (websetup, perhaps?)

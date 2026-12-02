@@ -60,6 +60,7 @@ from pygments.formatters import HtmlFormatter
 from setproctitle import getproctitle
 import html5lib.filters.sanitizer
 from ew import jinja2_ew as ew
+from ming.datastore import engine_key
 from ming.utils import LazyProperty
 from ming.odm.odmsession import ODMCursor
 from ming.odm import session
@@ -101,6 +102,20 @@ def configure_ming(conf):
     conf = clean_ming_config(conf)
     check_ming_config(conf)
     ming.configure(share_engines=True, **conf)
+
+
+def share_activitystream_engine():
+    """activitystream creates its own Ming engine; reuse ming.main's when both would build the same MongoClient"""
+    stream, main = ming.Session._datastores.get('activitystream'), ming.Session._datastores.get('main')
+    if stream and main and _engine_identity(stream.bind) == _engine_identity(main.bind):
+        # engines connect lazily, so the discarded one never opened a connection
+        stream.bind = main.bind
+
+
+def _engine_identity(engine) -> tuple:
+    # Ming's config sets tz_aware explicitly; activitystream leaves it at pymongo's default, False
+    kwargs = {'tz_aware': False, **engine._conn_kwargs}
+    return engine_key(*(engine._conn_args or [None]), **kwargs), engine._connect_retry, engine._auto_ensure_indexes
 
 
 def permanent_redirect(url):

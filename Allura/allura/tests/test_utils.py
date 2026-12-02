@@ -22,6 +22,7 @@ from os import path
 from pathlib import Path
 
 import ming
+from ming.datastore import create_datastore
 from ming.odm import session
 from bson import ObjectId
 from webob import Request
@@ -39,6 +40,20 @@ from alluratest.controller import setup_unit_test
 from allura import model as M
 from allura.lib import utils
 from allura.lib import helpers as h
+
+
+def test_share_activitystream_engine():
+    opts = dict(replicaSet='rs', connectTimeoutMS='2000', authSource='admin', auto_ensure_indexes=False)
+    main = create_datastore('mongodb://u:p@db1:27017/pyforge', tz_aware=False, **opts)
+    stream = create_datastore('mongodb://u:p@db1:27017/activitystream', **opts)
+    other = create_datastore('mongodb://u:p@db2:27017/activitystream', **opts)
+    with patch.object(ming.Session, '_datastores', {'main': main, 'activitystream': stream}):
+        utils.share_activitystream_engine()
+    assert stream.bind is main.bind
+    assert stream.name == 'activitystream'
+    with patch.object(ming.Session, '_datastores', {'main': main, 'activitystream': other}):
+        utils.share_activitystream_engine()
+    assert other.bind is not main.bind
 
 
 @patch.dict('allura.lib.utils.tg.config', clear=True, foo='bar', baz='true')

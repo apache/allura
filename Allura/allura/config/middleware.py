@@ -63,7 +63,7 @@ from allura.lib.custom_middleware import ContentSecurityPolicyMiddleware
 from allura.lib.custom_middleware import SetHeadersMiddleware
 from allura.lib.custom_middleware import StatusCodeRedirect
 from allura.lib import helpers as h
-from allura.lib.utils import configure_ming, pkg_file
+from allura.lib.utils import configure_ming, pkg_file, share_activitystream_engine
 
 __all__ = ['make_app']
 
@@ -108,6 +108,7 @@ def _make_core_app(root, global_conf: dict, **app_conf):
     # Configure ActivityStream
     if asbool(app_conf.get('activitystream.recording.enabled', False)):
         activitystream.configure(**h.convert_bools(app_conf, prefix='activitystream.'))
+        share_activitystream_engine()
 
     # Configure EW variable provider
     ew.render.TemplateEngine.register_variable_provider(get_tg_vars)
