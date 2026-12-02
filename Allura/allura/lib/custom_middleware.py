@@ -209,7 +209,7 @@ class CSRFMiddleware:
         def session_start_response(status, headers, exc_info=None):
             if dict(headers).get('Content-Type', '').startswith('text/html'):
                 use_secure = 'secure; ' if environ['beaker.session'].secure else ''
-                samesite = 'SameSite=Strict; ' if environ['beaker.session'].secure else ''
+                samesite = 'SameSite=Lax; ' if environ['beaker.session'].secure else ''
                 headers.append(
                     ('Set-cookie',
                      str(f'{self._cookie_name}={cookie}; {use_secure}{samesite}Path=/')))
