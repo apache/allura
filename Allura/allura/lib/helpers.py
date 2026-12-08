@@ -333,6 +333,13 @@ def find_project(url_path):
         if p:
             return p, parts[length:]
         length -= 1
+    if n.shortname_prefix == 'u/' and len(parts) > 1:
+        # user-project URLs use the username, which may differ from the project shortname
+        user = M.User.query.get(username=parts[1], disabled=False, pending=False)
+        if user:
+            p = user.private_project()
+            if p:
+                return p, parts[2:]
     return None, url_path.split('/')
 
 

@@ -152,6 +152,17 @@ def test_find_project():
     assert proj is None
 
 
+def test_find_project_by_username():
+    # username differs from user-project shortname (u/find-proj-user)
+    M.User.register(dict(username='find_proj_user'))
+    ThreadLocalODMSession.flush_all()
+    proj, rest = h.find_project('/u/find_proj_user/foo')
+    assert proj.shortname == 'u/find-proj-user'
+    assert rest == ['foo']
+    proj, rest = h.find_project('/u/no_such_user/foo')
+    assert proj is None
+
+
 def test_make_roles():
     h.set_context('test', 'wiki', neighborhood='Projects')
     pr = M.ProjectRole.anonymous()
