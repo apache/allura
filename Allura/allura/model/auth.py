@@ -1130,7 +1130,8 @@ class AuditLog(MappedClass):
         extensions = [AuditLogMapperExtension]
         indexes = [
             'project_id',
-            'user_id',
+            # for_user() queries with project_id=None and sorts by timestamp
+            ('user_id', 'project_id', 'timestamp'),
             'event_type',
         ]
 
