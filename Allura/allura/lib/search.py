@@ -352,6 +352,11 @@ def search_app(q='', fq=None, app: bool = True, history: bool = False, project: 
         # skip it.  Only a cheap pre-filter -- filter_unauthorized below is authoritative,
         # since this field goes stale on snapshot docs.
         fq.append('-deleted_b:true')
+        if not app:
+            # project/site search leaves out private tickets entirely (filter_unauthorized would hide them, but
+            # they'd still be in the hit count).  ticket_num_i so other types' private_b (projects, short urls)
+            # aren't affected
+            fq.append('-(private_b:true AND ticket_num_i:[* TO *])')
         search_params = {
             'qt': 'dismax',
             'qf': 'title^2 text',

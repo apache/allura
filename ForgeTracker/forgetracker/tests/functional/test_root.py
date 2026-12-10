@@ -40,6 +40,7 @@ from alluratest.controller import TestController, setup_basic_test
 from allura import model as M
 from forgewiki import model as wm
 from forgetracker import model as tm
+from forgetracker import search as tsearch
 
 from allura.lib.security import has_access, Credentials
 from allura.lib import helpers as h
@@ -1563,6 +1564,39 @@ class TestFunctionalController(TrackerTestController):
         for ext in ['', '.rss', '.atom']:
             assert '<title>test first ticket</title>' in \
                    self.app.get('/p/test/bugs/search_feed%s/?q=test' % ext)
+
+    def test_private_ticket_not_in_search_facets(self):
+        self.new_ticket(summary='Public Ticket')
+        self.new_ticket(summary='Private Ticket', private=True)
+        M.MonQTask.run_ready()
+        env = dict(username='*anonymous')
+        for url in ['/p/test/bugs/search/?q=open', '/p/test/bugs/']:
+            with patch('forgetracker.search.get_facets', return_value={}) as get_facets:
+                self.app.get(url, extra_environ=env)
+            assert [t['snippet_s'] for t in get_facets.call_args[0][0]] == ['Public Ticket']
+            with patch('forgetracker.search.get_facets', return_value={}) as get_facets:
+                self.app.get(url)
+            assert sorted(t['snippet_s'] for t in get_facets.call_args[0][0]) == ['Private Ticket', 'Public Ticket']
+
+    def test_private_ticket_not_in_site_search(self):
+        self.new_ticket(summary='Public Ticket', description='findme')
+        self.new_ticket(summary='Private Ticket', description='findme', private=True)
+        M.MonQTask.run_ready()
+        # left out in solr, so even an admin who could read it doesn't get it (and it's not in the hit count)
+        r = self.app.get('/search/?q=findme')
+        assert 'Public Ticket' in r
+        assert 'Private Ticket' not in r
+
+    def test_private_tickets_fq(self):
+        p = M.Project.query.get(shortname='test')
+        user = M.User.by_username('test-user-0')
+        assert tsearch.private_tickets_fq(M.User.anonymous(), p) == ['private_b:false']
+        assert tsearch.private_tickets_fq(user, p) == ['private_b:false OR reported_by_s:"test-user-0"']
+        assert tsearch.private_tickets_fq(M.User.by_username('test-admin'), p) == []
+        p.add_user(user, ['Developer'])
+        ThreadLocalODMSession.flush_all()
+        Credentials.get().clear()
+        assert tsearch.private_tickets_fq(user, p) == []
 
     def test_search_current_user(self):
         self.new_ticket(summary='test first ticket')

@@ -25,6 +25,7 @@ from tg import tmpl_context as c
 
 from allura import model as M
 from allura.lib import helpers as h
+from allura.ext.personal_dashboard.dashboard_main import TicketsSection
 from allura.lib.widgets.user_profile import SectionsUtil
 from allura.tests import TestController
 from allura.tests import decorators as td
@@ -80,6 +81,14 @@ class TestTicketsSection(TrackerTestController):
         response = self.app.get('/dashboard')
         ticket_rows = response.html.find('tbody')
         assert 'foo' in str(ticket_rows)
+
+    @td.with_tool('test2', 'Tickets', 'tickets')
+    def test_tickets_section_without_project(self):
+        # RootController sets c.project to None for /dashboard (the test app doesn't)
+        section = TicketsSection(M.User.by_username('test-admin'))
+        with h.push_config(c, project=None, app=None):
+            result = section.query_tickets(page=0, limit=25)
+        assert [t['summary'] for t in result['tickets']] == ['foo']
 
 
 class TestMergeRequestsSection(TestController):

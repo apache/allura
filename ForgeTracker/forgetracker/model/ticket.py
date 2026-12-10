@@ -1308,8 +1308,11 @@ class Ticket(VersionedArtifact, ActivityObject, VotableArtifact):
             if q:
                 # also query for choices for filter options right away
                 params = dict(tsearch.FACET_PARAMS)
+                # no app_config is the personal dashboard: a fixed query across projects (no facets shown),
+                # and tickets are still checked one by one below
+                params['fq'] = tsearch.private_tickets_fq(user, app_config.project) if app_config else []
                 if not show_deleted:
-                    params['fq'] = ['deleted_b:False']
+                    params['fq'].append('deleted_b:False')
 
                 matches = search_artifact(
                     cls, q, short_timeout=True,
@@ -1371,8 +1374,10 @@ class Ticket(VersionedArtifact, ActivityObject, VotableArtifact):
             t = cls.query.find().first()
             if t:
                 search_query = cls.translate_query(search_query, t.index())
-            result['filter_choices'] = tsearch.query_filter_choices(
-                search_query, fq=[] if show_deleted else ['deleted_b:False'])
+            fq = tsearch.private_tickets_fq(user, app_config.project)
+            if not show_deleted:
+                fq.append('deleted_b:False')
+            result['filter_choices'] = tsearch.query_filter_choices(search_query, fq=fq)
         else:
             result = cls.paged_search(app_config, user, search_query, filter=filter,
                                       sort=solr_sort, limit=limit, page=page,
