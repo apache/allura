@@ -333,6 +333,18 @@ class TestSearch_app:
             }]
         )
 
+    @mock.patch('allura.lib.search.g.solr.search')
+    @mock.patch('allura.lib.search.url')
+    @mock.patch('allura.lib.search.request')
+    def test_excludes_private_tickets(self, req, url_fn, solr_search):
+        req.GET = dict()
+        req.path = '/search'
+        url_fn.side_effect = ['s', 'd']
+        solr_search.return_value = []
+        with h.push_config(c, user=M.User.query.get(username='test-admin')):
+            search_app(q='test', app=False)
+        assert '-(private_b:true AND ticket_num_i:[* TO *])' in solr_search.call_args.kwargs['fq']
+
     # NB: moderation-status and soft-delete filtering are covered with *real* model objects in
     # allura/tests/functional/test_search.py -- filter_unauthorized decides those from the live
     # artifact (isinstance(live, Post) etc), which mock.Mock stand-ins can't exercise.
