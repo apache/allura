@@ -186,41 +186,55 @@ class MockSOLR:
                 raise ValueError(f'{k}={v} passed to solr search')
         if q is None:
             q = ''  # shlex will hang on None
-        # Parse query
-        preds = []
-        q_parts = shlex_split(q)
-        if fq:
-            q_parts += fq
-        for part in q_parts:
-            if part in ('&&', 'AND'):
-                continue
-            if part in ('||', 'OR'):
-                log.warning(f"MockSOLR doesn't implement OR yet; treating as AND. q={q} fq={fq}")
-                continue
+        def parse(part: str) -> tuple[str, str]:
             if ':' in part:
                 field, value = part.split(':', 1)
                 if value.startswith('(') and value.endswith(')'):
                     value = value[1:-1]
-                preds.append((field, value))
+                return field, value
+            return 'text', part
+
+        def matches(obj, field: str, value: str) -> bool:
+            neg = field[0] in ('!', '-')
+            if neg:
+                field = field[1:]
+            if value == '[* TO *]':
+                return (obj.get(field) is not None) ^ neg
+            if field == 'text' or field.endswith('_t'):
+                return (value in str(obj.get(field, ''))) ^ neg
+            elif field.endswith('_b'):
+                return (asbool(value) == obj.get(field, False)) ^ neg
             else:
-                preds.append(('text', part))
+                return (value == str(obj.get(field, ''))) ^ neg
+
+        # Parse query.  AND binds tighter than OR, so "a b OR c" is (a AND b) OR c
+        q_groups = [[]]
+        for part in shlex_split(q):
+            if part in ('&&', 'AND'):
+                continue
+            if part in ('||', 'OR'):
+                q_groups.append([])
+                continue
+            q_groups[-1].append(parse(part))
+        q_groups = [group for group in q_groups if group] or [[]]
+        preds = []
+        # an fq like "a:1 OR b:2" must match one of its parts
+        or_groups = []
+        # an fq like "-(a:1 AND b:2)" excludes docs that match all its parts
+        not_groups = []
+        for f in fq or []:
+            if f.startswith('-(') and f.endswith(')') and ' AND ' in f:
+                not_groups.append([parse(part) for part in f[2:-1].split(' AND ')])
+            elif ' OR ' in f:
+                or_groups.append([parse(shlex_split(alt)[0]) for alt in f.split(' OR ')])
+            else:
+                preds.append(parse(f))
         result = self.MockHits()
         for obj in self.db.values():
-            for field, value in preds:
-                neg = False
-                if field[0] in ('!', '-'):
-                    neg = True
-                    field = field[1:]
-                if field == 'text' or field.endswith('_t'):
-                    if (value not in str(obj.get(field, ''))) ^ neg:
-                        break
-                elif field.endswith('_b'):
-                    if (asbool(value) != obj.get(field, False)) ^ neg:
-                        break
-                else:
-                    if (value != str(obj.get(field, ''))) ^ neg:
-                        break
-            else:
+            if (any(all(matches(obj, field, value) for field, value in group) for group in q_groups) and
+                    all(matches(obj, field, value) for field, value in preds) and
+                    all(any(matches(obj, field, value) for field, value in group) for group in or_groups) and
+                    not any(all(matches(obj, field, value) for field, value in group) for group in not_groups)):
                 result.append(obj)
 
         if asbool(kw.get('hl')):
