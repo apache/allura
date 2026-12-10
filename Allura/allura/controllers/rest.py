@@ -186,6 +186,8 @@ def oauth2_protected_resource(path: str) -> str | None:
 
 
 class Oauth1Validator(oauthlib.oauth1.RequestValidator):
+    # no PLAINTEXT (the signature is the secrets), no RSA (get_rsa_key isn't implemented)
+    allowed_signature_methods = ('HMAC-SHA1', 'HMAC-SHA256', 'HMAC-SHA512')
 
     def validate_client_key(self, client_key: str, request: oauthlib.common.Request) -> bool:
         return M.OAuthConsumerToken.query.get(api_key=client_key) is not None

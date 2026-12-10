@@ -3734,6 +3734,12 @@ class TestOAuthRequestToken(TestController):
         assert request_token is not None
         assert request_token.callback == 'oob'
 
+    def test_request_token_plaintext_not_allowed(self):
+        consumer_token = self._consumer_token()
+        oauth_params = dict(self.oauth_params, signature_method='PLAINTEXT', signature_type='query')
+        self.app.post(*oauth1_webtest('/rest/oauth/request_token', oauth_params, method='POST'), status=400)
+        assert M.OAuthRequestToken.query.get(consumer_token_id=consumer_token._id) is None
+
     def test_request_token_callback_registered(self):
         consumer_token = self._consumer_token(['https://example.com/cb'])
         oauth_params = dict(self.oauth_params, callback_uri='https://example.com/cb')
