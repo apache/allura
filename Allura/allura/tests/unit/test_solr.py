@@ -28,7 +28,7 @@ import allura.model as M
 from allura.lib import helpers as h
 from allura.tests import decorators as td
 from alluratest.controller import setup_basic_test
-from allura.lib.solr import Solr, escape_solr_arg, quote_solr_arg
+from allura.lib.solr import MockSOLR, Solr, escape_solr_arg, quote_solr_arg
 from allura.lib.search import search, search_app, SearchIndexable, strip_local_params
 
 
@@ -140,6 +140,25 @@ class TestSolr:
         site_admin_search(User, '2601:404:c300:a560:598f:9336:d2bb:9e32', 'registration_ip')
         search.assert_called_once_with(
             r'registration_ip:(2601\:404\:c300\:a560\:598f\:9336\:d2bb\:9e32)', fq=fq, ignore_errors=False, **{'q.op': 'AND'})
+
+
+def test_mock_solr_boolean_queries():
+    solr = MockSOLR()
+    solr.add([
+        {'id': 1, 'text': '', 'status_s': 'open', 'kind_s': 'a'},
+        {'id': 2, 'text': '', 'status_s': 'closed', 'kind_s': 'b'},
+        {'id': 3, 'text': '', 'status_s': 'pending', 'kind_s': 'a', 'num_i': 3},
+    ])
+
+    def ids(q, fq=None):
+        return sorted(doc['id'] for doc in solr.search(q, fq=fq))
+
+    assert ids('status_s:open OR status_s:closed') == [1, 2]
+    assert ids('kind_s:a status_s:pending OR status_s:closed') == [2, 3]
+    assert ids('kind_s:a && status_s:open || status_s:closed') == [1, 2]
+    assert ids('', fq=['status_s:open OR kind_s:b']) == [1, 2]
+    assert ids('kind_s:a OR status_s:closed', fq=['status_s:open OR status_s:pending']) == [1, 3]
+    assert ids('', fq=['-(kind_s:a AND num_i:[* TO *])']) == [1, 2]
 
 
 class TestSearchIndexable:
