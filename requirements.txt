@@ -310,7 +310,7 @@ typing-extensions==4.16.0
     #   testfixtures
 tzdata==2025.2 ; sys_platform == 'win32'
     # via feedgenerator
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   botocore
     #   requests
