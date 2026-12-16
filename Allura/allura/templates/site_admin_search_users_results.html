@@ -30,8 +30,9 @@
 
 {% for u in objects %}
 <tr>
-  <td><a href="{{ u['url'] }}">{{ u['username'] }}</a></td>
-  <td>{{ u['display_name'] }}</td>
+  {#- read from Mongo: after part 2 the Solr doc no longer holds the username or url -#}
+  <td><a href="{{ u['object'].url() }}">{{ u['object'].username }}</a></td>
+  <td>{{ u['object'].display_name }}</td>
   <td>{{ u['object'].get_pref('email_address') }}</td>
   <td>{{ h.ago(provider.user_registration_date(u['object']).replace(tzinfo=None)) }}</td>
   <td>{{ u['status'] }}</td>

@@ -39,6 +39,7 @@ from allura.lib import validators as v
 from allura.lib.decorators import require_post
 from allura.lib.plugin import SiteAdminExtension, ProjectRegistrationProvider, AuthenticationProvider
 from allura.lib import search
+from allura.lib import search_tokens
 from allura.lib.security import require_site_admin, Credentials
 from allura.lib.widgets import form_fields as ffw
 from allura.ext.admin.widgets import AuditLog
@@ -49,11 +50,25 @@ from allura.scripts.delete_projects import DeleteProjects
 import allura
 
 from urllib.parse import urlparse
+from allura.lib.utils import urlencode
 import six
 
 from ming.odm.icollection import deinstrument
 
 log = logging.getLogger(__name__)
+
+# friendlier labels for configured search fields; unknown names are shown as they are
+SEARCH_FIELD_LABELS = {
+    'email_addresses_enc': 'email (exact)',
+    'email_domains_enc': 'email domain (exact)',
+    'last_access_login_ip_enc': 'last login IP (exact)',
+    'last_access_session_ip_enc': 'last session IP (exact)',
+    'display_name_enc': 'display name words (exact)',
+    'registration_ip_enc': 'registration IP (exact)',
+    'rdns_enc': 'registration domain (exact)',
+    'username_enc': 'username (exact)',
+    'email_local_parts_enc': 'email user part (exact)',
+}
 
 
 class W:
@@ -272,9 +287,10 @@ class SiteAdminController:
             mount_point = ''
         return dict(prefix=prefix, shortname=shortname, mount_point=mount_point)
 
-    def _search(self, model, fields, add_fields, q=None, f=None, page=0, limit=None, **kw):
-        all_fields = fields + [(fld, fld) for fld in add_fields]
-        c.search_form = W.admin_search_form(all_fields)
+    def _search(self, model, fields, add_fields, q=None, f=None, page=0, limit=None,
+                custom=True, method='get', **kw):
+        all_fields = fields + [(fld, SEARCH_FIELD_LABELS.get(fld, fld)) for fld in add_fields]
+        c.search_form = W.admin_search_form(all_fields, custom=custom, method=method)
         c.page_list = W.page_list
         c.page_size = W.page_size
         count = 0
@@ -284,7 +300,11 @@ class SiteAdminController:
             if f in ('username', 'shortname'):
                 # these are always lowercase, so search by lowercase
                 q = q.lower()
-            match = search.site_admin_search(model, q, f, rows=limit, start=start)
+            try:
+                match = search.site_admin_search(model, q, f, rows=limit, start=start)
+            except search_tokens.SearchInputError as e:
+                flash(str(e), 'error')
+                match = None
             if match:
                 count = match.hits
                 objects = match.docs
@@ -342,10 +362,30 @@ class SiteAdminController:
     @validate(validators=dict(q=v.UnicodeString(if_empty=None),
                               limit=validators.Int(if_invalid=None),
                               page=validators.Int(if_empty=0, if_invalid=0)))
-    def search_users(self, q=None, f=None, page=0, limit=None, **kw):
+    def search_users(self, q=None, f=None, page=0, limit=None, qe=None, **kw):
+        # The search value must not reach URLs (Apache and nginx log them). The form POSTs q,
+        # and we redirect to a URL that carries only qe, an encrypted token of q.
+        if f == '__custom__':
+            flash('Custom queries are not available for user search. Pick a field instead.', 'error')
+            q = None
+        elif q is not None:
+            # a POST, or an old-style GET ?q= link: both redirect to the token URL
+            params = [('qe', search_tokens.encode_query(M.User, q))]
+            if f:
+                params.append(('f', f))
+            if limit:
+                params.append(('limit', limit))
+            redirect(request.path + '?' + urlencode(params))  # TG's redirect is a 302
+        elif qe is not None:
+            try:
+                q = search_tokens.decode_query(M.User, qe)
+            except search_tokens.SearchInputError as e:
+                flash(str(e), 'error')
+                q = None
         fields = [('username', 'username'), ('display_name', 'display name')]
         add_fields = aslist(tg.config.get('search.user.additional_search_fields'), ',')
-        r = self._search(M.User, fields, add_fields, q, f, page, limit, **kw)
+        r = self._search(M.User, fields, add_fields, q, f, page, limit,
+                         custom=False, method='post', **kw)
         r['objects'] = [dict(u, status=h.get_user_status(u['object'])) for u in r['objects']]
         r['search_results_template'] = 'allura:templates/site_admin_search_users_results.html'
         r['additional_display_fields'] = \

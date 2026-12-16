@@ -1152,14 +1152,24 @@ class AdminSearchForm(ForgeForm):
         style='wide',
         submit_text=None)
 
-    def __init__(self, fields, *args, **kw):
+    def __init__(self, fields, custom=True, *args, **kw):
         super().__init__(*args, **kw)
         self._fields = fields
+        self._custom = custom  # offer a free-form "custom query" option
+
+    @property
+    def hidden_fields(self):
+        # a POST form needs the CSRF token; GET forms must not carry it in the URL.
+        # getattr: ew reads this before `method` is set, and copies defaults onto the instance.
+        if getattr(self, 'method', None) == 'post':
+            return [ew.HiddenField(name='_csrf_token')]
+        return []
 
     @property
     def fields(self):
         search_fields = [ew.Option(py_value=v, label=l) for v, l in self._fields]
-        search_fields.append(ew.Option(py_value='__custom__', label='custom query'))
+        if self._custom:
+            search_fields.append(ew.Option(py_value='__custom__', label='custom query'))
         return [
             ew.RowField(fields=[
                 ew.SingleSelectField(
@@ -1178,6 +1188,8 @@ class AdminSearchForm(ForgeForm):
 
     def context_for(self, field):
         ctx = super().context_for(field)
+        if field.name == '_csrf_token':
+            ctx['value'] = tg.request.cookies.get('_csrf_token') or tg.request.environ['_csrf_token']
         if field.name is None and not ctx.get('value'):
             # RowField does not pass context down to the children :(
             render_ctx = ew_core.widget_context.render_context

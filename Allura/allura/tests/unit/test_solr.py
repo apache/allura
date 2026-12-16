@@ -141,6 +141,36 @@ class TestSolr:
         search.assert_called_once_with(
             r'registration_ip:(2601\:404\:c300\:a560\:598f\:9336\:d2bb\:9e32)', fq=fq, ignore_errors=False, **{'q.op': 'AND'})
 
+    @mock.patch('allura.lib.search.search')
+    def test_site_admin_search_encrypted_field(self, search):
+        import base64
+        from allura.lib.search import site_admin_search
+        from allura.lib.search_tokens import SearchInputError
+        from allura.model import User
+
+        def token(value):
+            return base64.b64encode(User.encr(value)).decode('ascii')
+
+        site_admin_search(User, 'Jane Doe', 'display_name_enc', rows=25)
+        search.assert_called_once_with(
+            f'display_name_enc_ss:("{token("jane")}" AND "{token("doe")}")',
+            fq=['type_s:User'], ignore_errors=False, rows=25)
+
+        search.reset_mock()
+        site_admin_search(User, 'JDoe', 'username_enc', rows=25)
+        search.assert_called_once_with(
+            f'username_enc_ss:("{token("jdoe")}")', fq=['type_s:User'], ignore_errors=False, rows=25)
+
+        search.reset_mock()
+        site_admin_search(User, 'Jane.Doe', 'email_local_parts_enc', rows=25)
+        search.assert_called_once_with(
+            f'email_local_parts_enc_ss:("{token("jane.doe")}")', fq=['type_s:User'], ignore_errors=False, rows=25)
+
+        search.reset_mock()
+        with pytest.raises(SearchInputError):
+            site_admin_search(User, 'jane*', 'display_name_enc')
+        assert search.call_count == 0
+
 
 class TestSearchIndexable:
 

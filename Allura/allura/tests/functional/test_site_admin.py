@@ -17,6 +17,7 @@
 
 import json
 import datetime as dt
+from urllib.parse import parse_qs, urlparse
 import bson
 
 from mock import patch, MagicMock
@@ -29,6 +30,7 @@ from allura import model as M
 from allura.tests import TestController
 from allura.tests import decorators as td
 from allura.lib import helpers as h
+from allura.lib import search_tokens
 from allura.lib.decorators import task
 from allura.lib.plugin import LocalAuthenticationProvider
 
@@ -430,9 +432,9 @@ class TestUsersSearch(TestController):
     @patch('allura.controllers.site_admin.search.site_admin_search')
     def test_default_fields(self, site_admin_search):
         site_admin_search.return_value = self.TEST_HIT
-        r = self.app.get('/nf/admin/search_users?q=fake&f=username')
+        r = self.app.get('/nf/admin/search_users?q=fake&f=username').follow()
         options = [o['value'] for o in r.html.find_all('option')]
-        assert options == ['username', 'display_name', '__custom__']
+        assert options == ['username', 'display_name']  # no custom query for users
         ths = [th.text for th in r.html.find_all('th')]
         assert ths == ['Username', 'Display name', 'Email', 'Registered',
                        'Status', 'Details']
@@ -442,12 +444,88 @@ class TestUsersSearch(TestController):
         site_admin_search.return_value = self.TEST_HIT
         with h.push_config(config, **{'search.user.additional_search_fields': 'email_addresses, url',
                                       'search.user.additional_display_fields': 'url'}):
-            r = self.app.get('/nf/admin/search_users?q=fake&f=username')
+            r = self.app.get('/nf/admin/search_users?q=fake&f=username').follow()
         options = [o['value'] for o in r.html.find_all('option')]
-        assert options == ['username', 'display_name', 'email_addresses', 'url', '__custom__']
+        assert options == ['username', 'display_name', 'email_addresses', 'url']
         ths = [th.text for th in r.html.find_all('th')]
         assert ths == ['Username', 'Display name', 'Email', 'Registered',
                        'Status', 'url', 'Details']
+
+    def _csrf_token(self):
+        self.app.get('/nf/admin/search_users')  # establish the _csrf_token cookie
+        return self.app.cookies['_csrf_token']
+
+    def test_search_form_posts_with_csrf_token(self):
+        r = self.app.get('/nf/admin/search_users')
+        form = r.html.find('form')
+        assert form['method'] == 'post'
+        assert form.find('input', {'name': '_csrf_token'})
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_post_redirects_without_search_value_in_url(self, site_admin_search):
+        site_admin_search.return_value = self.TEST_HIT
+        token = self._csrf_token()
+        r = self.app.post('/nf/admin/search_users', params={
+            'q': 'Searchvalue9X', 'f': 'username', '_csrf_token': token}, status=302)
+        location = r.headers['Location']
+        assert 'Searchvalue9X' not in location
+        assert 'qe=' in location and 'f=username' in location
+        r.follow()
+        assert site_admin_search.call_args[0][1] == 'searchvalue9x'  # username search lowercases
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_plain_get_q_redirects_to_token(self, site_admin_search):
+        r = self.app.get('/nf/admin/search_users?q=Searchvalue9X&f=username', status=302)
+        assert 'Searchvalue9X' not in r.headers['Location']
+        assert 'f=username' in r.headers['Location']
+        assert site_admin_search.call_count == 0
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_bad_token_shows_message(self, site_admin_search):
+        r = self.app.get('/nf/admin/search_users?qe=not-a-token&f=username')
+        assert 'This search link is not valid' in r.text
+        assert site_admin_search.call_count == 0
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_custom_query_rejected(self, site_admin_search):
+        r = self.app.get('/nf/admin/search_users?q=username_s:x&f=__custom__')
+        assert 'Custom queries are not available for user search' in r.text
+        assert site_admin_search.call_count == 0
+
+    def test_wildcard_in_encrypted_field_shows_message(self):
+        token = self._csrf_token()
+        r = self.app.post('/nf/admin/search_users', params={
+            'q': 'jane*', 'f': 'display_name_enc', '_csrf_token': token}, status=302)
+        r = r.follow()
+        assert 'Matches are exact: do not use * or ?' in r.text
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_username_exact_search_shows_user(self, site_admin_search):
+        site_admin_search.return_value = self.TEST_HIT
+        token = self._csrf_token()
+        r = self.app.post('/nf/admin/search_users', params={
+            'q': 'darth', 'f': 'username_enc', '_csrf_token': token}, status=302).follow()
+        assert site_admin_search.call_args[0][2] == 'username_enc'
+        # the row's username and link come from the Mongo user, not the Solr doc
+        links = [a for a in r.html.find_all('a') if a.text == 'darth']
+        assert links and links[0]['href'] == '/u/darth/'
+
+    def test_local_part_with_at_shows_message(self):
+        token = self._csrf_token()
+        r = self.app.post('/nf/admin/search_users', params={
+            'q': 'jane@example.com', 'f': 'email_local_parts_enc', '_csrf_token': token}, status=302).follow()
+        assert 'Type only the part before the @' in r.text
+
+    @patch('allura.controllers.site_admin.search.site_admin_search')
+    def test_paging_links_keep_token(self, site_admin_search):
+        site_admin_search.return_value = MagicMock(hits=60, docs=self.TEST_HIT.docs)
+        token = search_tokens.encode_query(M.User, 'Searchvalue9X')
+        r = self.app.get(f'/nf/admin/search_users?qe={token}&f=username&limit=25')
+        hrefs = [a['href'] for a in r.html.find_all('a') if 'page=' in a.get('href', '')]
+        assert hrefs
+        for href in hrefs:
+            assert parse_qs(urlparse(href).query)['qe'] == [token]
+            assert 'Searchvalue9X' not in href
 
 
 class TestUserDetails(TestController):

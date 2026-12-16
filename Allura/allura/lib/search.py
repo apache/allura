@@ -52,6 +52,13 @@ class SearchIndexable:
     Base class for anything you want to search on.
     """
 
+    @classmethod
+    def search_tokenizers(cls):
+        """Encrypted search fields for admin search: ``{field: tokenizer(model, q)}``.
+        See ``User.search_tokenizers``.
+        """
+        return {}
+
     def index_id(self):
         """
         Should return a globally unique object identifier.
@@ -285,8 +292,17 @@ def search_artifact(atype, q, history=False, rows=10, short_timeout=False, filte
 def site_admin_search(model, q, field, **kw):
     """Performs SOLR search for a given model.
 
-    Raises SearchError if SOLR returns an error.
+    Raises SearchError if SOLR returns an error, and SearchInputError if ``q``
+    can't be searched exactly in an encrypted field.
     """
+    tokenizers = model.search_tokenizers()
+    if field in tokenizers:
+        # encrypted field: exact match on tokens, ANDed. Tokens are base64, so they're quoted.
+        tokens = tokenizers[field](model, q)
+        clause = ' AND '.join(f'"{t}"' for t in tokens)
+        fq = ['type_s:%s' % model.type_s]
+        return search(f'{field}_ss:({clause})', fq=fq, ignore_errors=False, **kw)
+
     # first, grab an object and get the fields that it indexes
     obj = model.query.find().first()
     if obj is None:
