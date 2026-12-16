@@ -49,6 +49,7 @@ from ming.utils import LazyProperty
 import allura.tasks.mail_tasks
 from allura.lib import helpers as h
 from allura.lib import plugin
+from allura.lib import search_tokens
 from allura.lib import utils
 from allura.lib.decorators import memoize
 from allura.lib.multifactor import EmailCodeAuthenticationService
@@ -365,42 +366,66 @@ class User(MappedClass, ActivityNode, ActivityObject, SearchIndexable):
         return ('<User username={s.username!r} display_name={display_name!r} _id={s._id!r} '
                 'disabled={s.disabled!r} pending={s.pending!r}>'.format(s=self, display_name=display_name))
 
+    @classmethod
+    def search_tokenizers(cls):
+        """Maps an encrypted search field (without the ``_ss`` suffix) to a function
+        ``(model, q) -> list[token]`` that turns the admin's query into tokens to AND.
+        The auth provider can add more through ``user_search_tokenizers()``.
+        """
+        tokenizers = {
+            'email_domains_enc': search_tokens.domain_query_tokens,
+            'email_addresses_enc': search_tokens.email_query_tokens,
+            'last_access_login_ip_enc': search_tokens.ip_query_tokens,
+            'last_access_session_ip_enc': search_tokens.ip_query_tokens,
+            'display_name_enc': search_tokens.display_name_query_tokens,
+            'username_enc': search_tokens.username_query_tokens,
+            'email_local_parts_enc': search_tokens.email_local_part_query_tokens,
+        }
+        provider = plugin.AuthenticationProvider.get(None)
+        tokenizers.update(provider.user_search_tokenizers())
+        return tokenizers
+
     def index(self):
         provider = plugin.AuthenticationProvider.get(None)  # no need in request here
-        localization = '{}/{}'.format(
-            self.get_pref('localization')['country'],
-            self.get_pref('localization')['city'])
-        socialnetworks = ' '.join(['{}: {}'.format(n['socialnetwork'], n['accounturl'])
-                                   for n in self.get_pref('socialnetworks')])
+        # decrypt each property once: every decrypt calls libmongocrypt
+        emails = [e for e in self.email_addresses if e]
+        display_name = self.get_pref('display_name')
+        last_access = self.last_access
+        login_ip = last_access['login_ip']
+        session_ip = last_access['session_ip']
         fields = dict(
             id=self.index_id(),
             title='User %s' % self.username,
             url_s=self.url(),
             type_s=self.type_s,
             username_s=self.username,
-            email_addresses_t=' '.join([e for e in self.email_addresses if e]),
+            username_enc_ss=search_tokens.solr_tokens(
+                self, [search_tokens.username_search_value(self.username)]),
+            email_addresses_t=' '.join(emails),
+            email_addresses_enc_ss=search_tokens.solr_tokens(
+                self, [search_tokens.email_search_value(e) for e in emails]),
+            email_domains_enc_ss=search_tokens.solr_tokens(
+                self, [s for e in emails for s in search_tokens.email_domain_suffixes(e)]),
+            email_local_parts_enc_ss=search_tokens.solr_tokens(
+                self, [search_tokens.email_local_part(e) for e in emails]),
             last_password_updated_dt=self.last_password_updated,
             disabled_b=self.disabled,
             pending_b=self.pending,
             results_per_page_i=self.get_pref('results_per_page'),
-            email_address_s=self.get_pref('email_address'),
             email_format_s=self.get_pref('email_format'),
             disable_user_messages_b=self.get_pref('disable_user_messages'),
-            display_name_t=self.get_pref('display_name'),
-            sex_s=self.get_pref('sex'),
-            birthdate_dt=self.get_pref('birthdate'),
-            localization_s=localization,
-            timezone_s=self.get_pref('timezone'),
-            socialnetworks_t=socialnetworks,
-            telnumbers_t=' '.join([t for t in self.get_pref('telnumbers') if t]),
-            webpages_t=' '.join([p for p in self.get_pref('webpages') if p]),
+            display_name_t=display_name,
+            display_name_enc_ss=search_tokens.solr_tokens(
+                self, search_tokens.display_name_words(display_name)),
             skills_t=' '.join([s['skill'].fullpath for s in self.get_skills() if s.get('skill')]),
-            last_access_login_date_dt=self.last_access['login_date'],
-            last_access_login_ip_s=self.last_access['login_ip'],
-            last_access_login_ua_t=self.last_access['login_ua'],
-            last_access_session_date_dt=self.last_access['session_date'],
-            last_access_session_ip_s=self.last_access['session_ip'],
-            last_access_session_ua_t=self.last_access['session_ua'],
+            last_access_login_date_dt=last_access['login_date'],
+            last_access_login_ip_s=login_ip,
+            last_access_login_ip_enc_ss=search_tokens.solr_tokens(
+                self, [search_tokens.ip_search_value(login_ip)]),
+            last_access_session_date_dt=last_access['session_date'],
+            last_access_session_ip_s=session_ip,
+            last_access_session_ip_enc_ss=search_tokens.solr_tokens(
+                self, [search_tokens.ip_search_value(session_ip)]),
             user_registration_date_dt=self.registration_date(),
         )
         return dict(provider.index_user(self), **fields)

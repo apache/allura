@@ -518,6 +518,15 @@ class AuthenticationProvider:
         """Put here additional fields for user index in SOLR."""
         return {}
 
+    def user_search_tokenizers(self):
+        """Extra encrypted search fields for admin user search, as ``{field: tokenizer}``.
+
+        ``field`` is the name without the ``_ss`` suffix, and ``tokenizer(model, q)``
+        returns the tokens to AND, or raises ``SearchInputError``. See
+        ``User.search_tokenizers()`` and ``allura.lib.search_tokens``.
+        """
+        return {}
+
     def details_links(self, user):
         '''Return list of pairs (url, label) with details
         about the user.

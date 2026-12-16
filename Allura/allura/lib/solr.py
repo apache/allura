@@ -169,7 +169,7 @@ class MockSOLR:
             o['text'] = ''.join(o['text'])
             json.dumps(o)  # ensure no errors (since pysolr 3.9+ uses json API to solr)
             for k in o.keys():
-                if k.endswith(('_i', '_s', '_l', '_t', '_b', '_f', '_d', '_dt', '_ws')):
+                if k.endswith(('_i', '_s', '_l', '_t', '_b', '_f', '_d', '_dt', '_ws', '_ss')):
                     continue
                 elif k in ('id', 'text', 'title'):
                     continue

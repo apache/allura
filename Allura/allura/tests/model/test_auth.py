@@ -19,6 +19,7 @@
 Model tests for auth
 """
 
+import base64
 import textwrap
 from datetime import datetime, timedelta
 
@@ -34,6 +35,7 @@ from ming.odm import session, state
 from allura import model as M
 from allura.lib import helpers as h
 from allura.lib import plugin
+from allura.lib import search_tokens
 from allura.tests import decorators as td
 from alluratest.controller import setup_basic_test, setup_global_objects, setup_functional_test
 
@@ -392,27 +394,22 @@ class TestAuth:
         assert idx['type_s'] == 'User'
         assert idx['username_s'] == 'test-admin'
         assert idx['email_addresses_t'] == 'email1 email2'
-        assert idx['email_address_s'] == 'email2'
+        assert 'email_address_s' not in idx
         assert 'last_password_updated_dt' in idx
         assert idx['disabled_b'] is False
         assert 'results_per_page_i' in idx
         assert 'email_format_s' in idx
         assert 'disable_user_messages_b' in idx
         assert idx['display_name_t'] == 'Test Admin'
-        assert idx['sex_s'] == 'Unknown'
-        assert 'birthdate_dt' in idx
-        assert 'localization_s' in idx
-        assert 'timezone_s' in idx
-        assert 'socialnetworks_t' in idx
-        assert 'telnumbers_t' in idx
-        assert 'webpages_t' in idx
         assert 'skills_t' in idx
         assert 'last_access_login_date_dt' in idx
         assert 'last_access_login_ip_s' in idx
-        assert 'last_access_login_ua_t' in idx
         assert 'last_access_session_date_dt' in idx
         assert 'last_access_session_ip_s' in idx
-        assert 'last_access_session_ua_t' in idx
+        # unsearched PII is no longer indexed
+        for key in ('sex_s', 'birthdate_dt', 'localization_s', 'timezone_s', 'socialnetworks_t',
+                    'telnumbers_t', 'webpages_t', 'last_access_login_ua_t', 'last_access_session_ua_t'):
+            assert key not in idx
         # provided bby auth provider
         assert 'user_registration_date_dt' in idx
 
@@ -700,8 +697,64 @@ class TestAuth:
         c.user.set_pref('webpages', [None])
         idx = c.user.index()
         assert idx['email_addresses_t'] == ''
-        assert idx['telnumbers_t'] == ''
-        assert idx['webpages_t'] == ''
+        assert idx['email_addresses_enc_ss'] == []
+        assert idx['email_domains_enc_ss'] == []
+
+
+class TestUserSearchTokens:
+
+    def setup_method(self):
+        setup_basic_test()
+        setup_global_objects()
+
+    @staticmethod
+    def decrypt_tokens(tokens):
+        return [M.User.decr(Binary(base64.b64decode(t), 6)) for t in tokens]
+
+    def test_index_has_encrypted_search_fields(self):
+        c.user.email_addresses = ['Jane.Doe@Mail.Foo.tw', 'Name <jane@example.com>', 'not-an-address']
+        c.user.set_pref('display_name', "Jane O'Doe")
+        c.user.last_access['login_ip'] = '::ffff:192.0.2.1'
+        c.user.last_access['session_ip'] = None
+        idx = c.user.index()
+        assert self.decrypt_tokens(idx['email_addresses_enc_ss']) == ['jane.doe@mail.foo.tw', 'jane@example.com']
+        assert self.decrypt_tokens(idx['email_domains_enc_ss']) == [
+            'mail.foo.tw', 'foo.tw', 'tw', 'example.com', 'com']
+        assert self.decrypt_tokens(idx['display_name_enc_ss']) == ['jane', 'o', 'doe']
+        assert self.decrypt_tokens(idx['last_access_login_ip_enc_ss']) == ['192.0.2.1']
+        assert idx['last_access_session_ip_enc_ss'] == []
+        # plaintext fields that admin search still reads are still indexed
+        assert idx['email_addresses_t'] == 'Jane.Doe@Mail.Foo.tw Name <jane@example.com> not-an-address'
+        assert idx['display_name_t'] == "Jane O'Doe"
+        assert idx['last_access_login_ip_s'] == '::ffff:192.0.2.1'
+        assert idx['username_s'] == c.user.username
+        assert self.decrypt_tokens(idx['username_enc_ss']) == [c.user.username]
+        assert self.decrypt_tokens(idx['email_local_parts_enc_ss']) == ['jane.doe', 'jane']
+
+    def test_tokens_match_exact_query(self):
+        tokenizers = M.User.search_tokenizers()
+        assert self.decrypt_tokens(tokenizers['email_addresses_enc'](M.User, 'JANE@example.com')) == [
+            'jane@example.com']
+        assert self.decrypt_tokens(tokenizers['email_domains_enc'](M.User, '@Mail.Foo.tw')) == ['mail.foo.tw']
+        assert self.decrypt_tokens(tokenizers['display_name_enc'](M.User, 'Jane Doe')) == ['jane', 'doe']
+        assert self.decrypt_tokens(tokenizers['username_enc'](M.User, ' Test-Admin ')) == ['test-admin']
+        assert self.decrypt_tokens(tokenizers['email_local_parts_enc'](M.User, 'Jane.Doe')) == ['jane.doe']
+        assert self.decrypt_tokens(tokenizers['last_access_session_ip_enc'](M.User, '192.0.2.1')) == [
+            '192.0.2.1']
+
+    def test_encode_query_round_trip(self):
+        qe = search_tokens.encode_query(M.User, 'jane@example.com')
+        assert '/' not in qe and '+' not in qe and '@' not in qe
+        assert search_tokens.decode_query(M.User, qe) == 'jane@example.com'
+
+    @pytest.mark.parametrize('qe', [
+        'not a token!!',
+        base64.urlsafe_b64encode(b'not encrypted').decode('ascii'),
+        '',
+    ])
+    def test_decode_query_rejects_bad_token(self, qe):
+        with pytest.raises(search_tokens.SearchInputError):
+            search_tokens.decode_query(M.User, qe)
 
 
 class TestAuditLog:
