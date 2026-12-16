@@ -315,8 +315,8 @@ def site_admin_search(model, q, field, **kw):
     else:
         # construct query for a specific selected field
         # use parens to group all the parts of the query with the field
-        # escaping spaces with '\ ' isn't sufficient for display_name_t since its stored as text_general (why??)
-        # and wouldn't handle foo@bar.com split on @ either
+        # escaping spaces with '\ ' isn't sufficient for text_general fields, and wouldn't handle foo@bar.com
+        # split on @ either
         q = q.replace(':', r'\:')  # Must escape the colon for IPv6 addresses
         q = obj.translate_query(f'{field}:({q})', fields)
         kw['q.op'] = 'AND'  # so that all terms within the () are required

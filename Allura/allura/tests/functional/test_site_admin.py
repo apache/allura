@@ -403,22 +403,18 @@ class TestUsersSearch(TestController):
         '_version_': 1478773871277506560,
         'disabled_b': False,
         'pending_b': False,
-        'display_name_t': 'Darth Vader',
         'id': 'allura/model/auth/User#540efdf2100d2b1483155d39',
         'last_access_login_date_dt': '2014-09-09T13:17:40.176Z',
-        'last_access_login_ip_s': '10.0.2.2',
         'last_access_login_ua_t': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/37.0.2062.94 Safari/537.36',
         'last_access_session_date_dt': '2014-09-09T13:17:40.33Z',
-        'last_access_session_ip_s': '10.0.2.2',
         'last_access_session_ua_t': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/37.0.2062.94 Safari/537.36',
         'last_password_updated_dt': '2014-09-09T13:17:38.857Z',
         'localization_s': 'None/None',
         'sex_s': 'Unknown',
-        'title': ['User darth'],
+        'title': 'User',
         'type_s': 'User',
-        'url_s': '/u/darth/',
         'user_registration_date_dt': '2014-09-09T13:17:38Z',
-        'username_s': 'darth'}])
+        }])
 
     def setup_method(self, method):
         super().setup_method(method)
@@ -432,9 +428,9 @@ class TestUsersSearch(TestController):
     @patch('allura.controllers.site_admin.search.site_admin_search')
     def test_default_fields(self, site_admin_search):
         site_admin_search.return_value = self.TEST_HIT
-        r = self.app.get('/nf/admin/search_users?q=fake&f=username').follow()
+        r = self.app.get('/nf/admin/search_users?q=fake&f=username_enc').follow()
         options = [o['value'] for o in r.html.find_all('option')]
-        assert options == ['username', 'display_name']  # no custom query for users
+        assert options == ['username_enc', 'display_name_enc']  # no custom query for users
         ths = [th.text for th in r.html.find_all('th')]
         assert ths == ['Username', 'Display name', 'Email', 'Registered',
                        'Status', 'Details']
@@ -444,9 +440,9 @@ class TestUsersSearch(TestController):
         site_admin_search.return_value = self.TEST_HIT
         with h.push_config(config, **{'search.user.additional_search_fields': 'email_addresses, url',
                                       'search.user.additional_display_fields': 'url'}):
-            r = self.app.get('/nf/admin/search_users?q=fake&f=username').follow()
+            r = self.app.get('/nf/admin/search_users?q=fake&f=username_enc').follow()
         options = [o['value'] for o in r.html.find_all('option')]
-        assert options == ['username', 'display_name', 'email_addresses', 'url']
+        assert options == ['username_enc', 'display_name_enc', 'email_addresses', 'url']
         ths = [th.text for th in r.html.find_all('th')]
         assert ths == ['Username', 'Display name', 'Email', 'Registered',
                        'Status', 'url', 'Details']
@@ -466,12 +462,12 @@ class TestUsersSearch(TestController):
         site_admin_search.return_value = self.TEST_HIT
         token = self._csrf_token()
         r = self.app.post('/nf/admin/search_users', params={
-            'q': 'Searchvalue9X', 'f': 'username', '_csrf_token': token}, status=302)
+            'q': 'Searchvalue9X', 'f': 'username_enc', '_csrf_token': token}, status=302)
         location = r.headers['Location']
         assert 'Searchvalue9X' not in location
-        assert 'qe=' in location and 'f=username' in location
+        assert 'qe=' in location and 'f=username_enc' in location
         r.follow()
-        assert site_admin_search.call_args[0][1] == 'searchvalue9x'  # username search lowercases
+        assert site_admin_search.call_args[0][1] == 'Searchvalue9X'  # the tokenizer lowercases it
 
     @patch('allura.controllers.site_admin.search.site_admin_search')
     def test_plain_get_q_redirects_to_token(self, site_admin_search):

@@ -125,21 +125,6 @@ class TestSolr:
         search.assert_called_once_with(
             'shortname_s:test || shortname_s:test2', fq=fq, ignore_errors=False)
 
-        fq = ['type_s:User']
-        search.reset_mock()
-        site_admin_search(User, 'test-user', 'username', rows=25)
-        search.assert_called_once_with(
-            'username_s:(test-user)', fq=fq, ignore_errors=False, rows=25, **{'q.op': 'AND'})
-
-        search.reset_mock()
-        site_admin_search(User, 'username:admin1 || username:root', '__custom__')
-        search.assert_called_once_with(
-            'username_s:admin1 || username_s:root', fq=fq, ignore_errors=False)
-
-        search.reset_mock()
-        site_admin_search(User, '2601:404:c300:a560:598f:9336:d2bb:9e32', 'registration_ip')
-        search.assert_called_once_with(
-            r'registration_ip:(2601\:404\:c300\:a560\:598f\:9336\:d2bb\:9e32)', fq=fq, ignore_errors=False, **{'q.op': 'AND'})
 
     @mock.patch('allura.lib.search.search')
     def test_site_admin_search_encrypted_field(self, search):

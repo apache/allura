@@ -297,7 +297,7 @@ class SiteAdminController:
         objects = []
         limit, page, start = g.handle_paging(limit, page, default=25)
         if q:
-            if f in ('username', 'shortname'):
+            if f == 'shortname':
                 # these are always lowercase, so search by lowercase
                 q = q.lower()
             try:
@@ -382,7 +382,8 @@ class SiteAdminController:
             except search_tokens.SearchInputError as e:
                 flash(str(e), 'error')
                 q = None
-        fields = [('username', 'username'), ('display_name', 'display name')]
+        fields = [('username_enc', SEARCH_FIELD_LABELS['username_enc']),
+                  ('display_name_enc', SEARCH_FIELD_LABELS['display_name_enc'])]
         add_fields = aslist(tg.config.get('search.user.additional_search_fields'), ',')
         r = self._search(M.User, fields, add_fields, q, f, page, limit,
                          custom=False, method='post', **kw)

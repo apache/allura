@@ -390,28 +390,28 @@ class TestAuth:
         c.user.set_pref('email_address', 'email2')
         idx = c.user.index()
         assert idx['id'] == c.user.index_id()
-        assert idx['title'] == 'User test-admin'
+        assert idx['title'] == 'User'
         assert idx['type_s'] == 'User'
-        assert idx['username_s'] == 'test-admin'
-        assert idx['email_addresses_t'] == 'email1 email2'
         assert 'email_address_s' not in idx
+        # plaintext copies are gone (SF-11256 part 2)
+        for key in ('username_s', 'url_s', 'email_addresses_t', 'display_name_t',
+                    'last_access_login_ip_s', 'last_access_session_ip_s'):
+            assert key not in idx
         assert 'last_password_updated_dt' in idx
         assert idx['disabled_b'] is False
         assert 'results_per_page_i' in idx
         assert 'email_format_s' in idx
         assert 'disable_user_messages_b' in idx
-        assert idx['display_name_t'] == 'Test Admin'
         assert 'skills_t' in idx
         assert 'last_access_login_date_dt' in idx
-        assert 'last_access_login_ip_s' in idx
         assert 'last_access_session_date_dt' in idx
-        assert 'last_access_session_ip_s' in idx
         # unsearched PII is no longer indexed
         for key in ('sex_s', 'birthdate_dt', 'localization_s', 'timezone_s', 'socialnetworks_t',
                     'telnumbers_t', 'webpages_t', 'last_access_login_ua_t', 'last_access_session_ua_t'):
             assert key not in idx
         # provided bby auth provider
         assert 'user_registration_date_dt' in idx
+        assert idx['title'] == 'User'
 
     def test_display_name_is_stored_encrypted(self):
         user = M.User(username='encrypted-display-name-test',
@@ -696,7 +696,6 @@ class TestAuth:
         c.user.set_pref('telnumbers', [None])
         c.user.set_pref('webpages', [None])
         idx = c.user.index()
-        assert idx['email_addresses_t'] == ''
         assert idx['email_addresses_enc_ss'] == []
         assert idx['email_domains_enc_ss'] == []
 
@@ -723,11 +722,6 @@ class TestUserSearchTokens:
         assert self.decrypt_tokens(idx['display_name_enc_ss']) == ['jane', 'o', 'doe']
         assert self.decrypt_tokens(idx['last_access_login_ip_enc_ss']) == ['192.0.2.1']
         assert idx['last_access_session_ip_enc_ss'] == []
-        # plaintext fields that admin search still reads are still indexed
-        assert idx['email_addresses_t'] == 'Jane.Doe@Mail.Foo.tw Name <jane@example.com> not-an-address'
-        assert idx['display_name_t'] == "Jane O'Doe"
-        assert idx['last_access_login_ip_s'] == '::ffff:192.0.2.1'
-        assert idx['username_s'] == c.user.username
         assert self.decrypt_tokens(idx['username_enc_ss']) == [c.user.username]
         assert self.decrypt_tokens(idx['email_local_parts_enc_ss']) == ['jane.doe', 'jane']
 
@@ -788,6 +782,75 @@ class TestEmailAddressDomains:
         assert found('@Lookup-Test.TW.') == [addr._id]  # a parent domain, normalized like the index
         assert found('other-lookup-test.tw') == []
         assert found('jane@mail.lookup-test.tw') == []  # a domain only, not an address
+
+
+class TestUserIndexHasNoPlaintextPII:
+    """Made-up values for every PII field. None of them may reach the Solr doc, as a key or inside a value."""
+
+    REMOVED_KEYS = (
+        'username_s', 'url_s', 'email_addresses_t', 'email_address_s', 'display_name_t',
+        'last_access_login_ip_s', 'last_access_session_ip_s', 'last_access_login_ua_t',
+        'last_access_session_ua_t', 'telnumbers_t', 'socialnetworks_t', 'webpages_t',
+        'birthdate_dt', 'sex_s', 'localization_s', 'timezone_s',
+    )
+    # lowercased, so they match in any case. Each is long or random enough not to occur by chance.
+    NEEDLES = (
+        'zq7xv2mkwp',  # username
+        'ylvo', 'brqnte',  # display name words
+        'ka9mw3-ttt', 'mbox-zz.example.org',  # first address: local part, domain
+        'lp4zv8', 'dd-qq.example.net',  # primary address: local part, domain
+        'lp4zv8@dd-qq.example.net',
+        '198.51.100.23', '198.51.100.24',
+        'zzua/9.4 qqtest',
+        '555-0142-7731',
+        'vx3q-site.example.com',
+        'ww7qz',
+        'qzlcity', 'qzlcountry',
+        'etc/qzlxn',
+        '1984-03-07',
+    )
+
+    def setup_method(self, method):
+        setup_basic_test()
+        setup_global_objects()
+
+    def make_user(self):
+        user = M.User(username='zq7xv2mkwp')
+        session(user).flush(user)
+        user.email_addresses = ['ka9mw3-ttt@mbox-zz.example.org', 'lp4zv8@dd-qq.example.net']
+        user.set_pref('email_address', 'lp4zv8@dd-qq.example.net')
+        user.set_pref('display_name', 'Ylvo Brqnte')
+        user.set_pref('telnumbers', ['+1-555-0142-7731'])
+        user.set_pref('webpages', ['https://vx3q-site.example.com/pq'])
+        user.set_pref('socialnetworks', [{'socialnetwork': 'Other', 'accounturl': 'https://ww7qz.example/x'}])
+        user.set_pref('birthdate', datetime(1984, 3, 7))
+        user.set_pref('sex', 'Other')
+        user.set_pref('localization', {'city': 'Qzlcity', 'country': 'Qzlcountry'})
+        user.set_pref('timezone', 'Etc/Qzlxn')
+        user.last_access['login_ip'] = '198.51.100.23'
+        user.last_access['session_ip'] = '198.51.100.24'
+        user.last_access['login_ua'] = 'ZzUa/9.4 Qqtest'
+        user.last_access['session_ua'] = 'ZzUa/9.4 Qqtest'
+        session(user).flush(user)
+        return user
+
+    @staticmethod
+    def flatten(idx):
+        values = []
+        for value in idx.values():
+            for item in (value if isinstance(value, list) else [value]):
+                values.append(str(item).lower())
+        return values
+
+    def test_removed_keys_are_not_indexed(self):
+        idx = self.make_user().index()
+        for key in self.REMOVED_KEYS:
+            assert key not in idx
+
+    def test_no_plaintext_value_is_indexed(self):
+        values = self.flatten(self.make_user().index())
+        for needle in self.NEEDLES:
+            assert not any(needle in value for value in values)
 
 
 class TestAuditLog:

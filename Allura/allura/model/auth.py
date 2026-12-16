@@ -419,13 +419,10 @@ class User(MappedClass, ActivityNode, ActivityObject, SearchIndexable):
         session_ip = last_access['session_ip']
         fields = dict(
             id=self.index_id(),
-            title='User %s' % self.username,
-            url_s=self.url(),
+            title='User',  # the username is only indexed encrypted (SF-11256)
             type_s=self.type_s,
-            username_s=self.username,
             username_enc_ss=search_tokens.solr_tokens(
                 self, [search_tokens.username_search_value(self.username)]),
-            email_addresses_t=' '.join(emails),
             email_addresses_enc_ss=search_tokens.solr_tokens(
                 self, [search_tokens.email_search_value(e) for e in emails]),
             email_domains_enc_ss=search_tokens.solr_tokens(
@@ -438,16 +435,13 @@ class User(MappedClass, ActivityNode, ActivityObject, SearchIndexable):
             results_per_page_i=self.get_pref('results_per_page'),
             email_format_s=self.get_pref('email_format'),
             disable_user_messages_b=self.get_pref('disable_user_messages'),
-            display_name_t=display_name,
             display_name_enc_ss=search_tokens.solr_tokens(
                 self, search_tokens.display_name_words(display_name)),
             skills_t=' '.join([s['skill'].fullpath for s in self.get_skills() if s.get('skill')]),
             last_access_login_date_dt=last_access['login_date'],
-            last_access_login_ip_s=login_ip,
             last_access_login_ip_enc_ss=search_tokens.solr_tokens(
                 self, [search_tokens.ip_search_value(login_ip)]),
             last_access_session_date_dt=last_access['session_date'],
-            last_access_session_ip_s=session_ip,
             last_access_session_ip_enc_ss=search_tokens.solr_tokens(
                 self, [search_tokens.ip_search_value(session_ip)]),
             user_registration_date_dt=self.registration_date(),

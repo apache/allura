@@ -172,8 +172,10 @@ class TestSearch(TestController):
 
     def test_global_search_has_no_users(self):
         g.solr.add([M.User.by_username('test-admin').solarize()])
-        params = dict(q='username_s:test-admin', history='1')
-        assert g.solr.search(params['q']).hits == 1
+        user = M.User.by_username('test-admin')
+        query = f'id:"{user.index_id()}"'
+        assert g.solr.search(query).hits == 1  # the user doc is in the index
+        params = dict(q=query, history='1')
         r = self.app.get('/search/', params=params)
         assert '/u/test-admin/' not in r.html.find('div', id='content_base').decode()
 
