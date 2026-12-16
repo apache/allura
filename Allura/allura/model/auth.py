@@ -77,20 +77,33 @@ class AlluraUserProperty(ForeignIdProperty):
         super().__init__(User, allow_none=True, **kwargs)
 
 
+class EmailAddressMapperExtension(MapperExtension):
+    """Keep domains_encrypted in step with email, on every ODM insert and update."""
+
+    def before_insert(self, instance, state, sess):
+        instance.domains_encrypted = instance.encrypted_domains()
+
+    def before_update(self, instance, state, sess):
+        self.before_insert(instance, state, sess)
+
+
 class EmailAddress(MappedClass):
     re_format = re.compile(r'^.*\s+<(.*)>\s*$')
 
     class __mongometa__:
         name = 'email_address'
         session = main_orm_session
-        indexes = ['nonce', ]
+        indexes = ['nonce', 'domains_encrypted', ]
         unique_indexes = [('email_encrypted', 'claimed_by_user_id'), ]
+        extensions = [EmailAddressMapperExtension]
 
     query: Query[EmailAddress]
 
     _id = FieldProperty(S.ObjectId)
     email = DecryptedProperty(str, 'email_encrypted')
     email_encrypted = FieldProperty(S.Binary)
+    # encrypted domain suffixes of email (mail.example.com, example.com, com), for lookups by domain
+    domains_encrypted = FieldProperty([S.Binary], if_missing=[])
     claimed_by_user_id = FieldProperty(S.ObjectId, if_missing=None)
     confirmed = FieldProperty(bool, if_missing=False)
     confirmed_date = FieldProperty(datetime)
@@ -125,6 +138,17 @@ class EmailAddress(MappedClass):
                 q['email_encrypted'] = email_encrypted
             return cls.query.find(q)
         return cls.query.find()
+
+    @classmethod
+    def find_by_domain(cls, domain):
+        """Addresses in ``domain`` or below it: ``example.com`` finds ``user@mail.example.com``."""
+        suffixes = search_tokens.domain_suffixes(domain)
+        if not suffixes or '@' in suffixes[0] or re.search(r'\s', suffixes[0]):
+            return utils.EmptyCursor()
+        return cls.query.find({'domains_encrypted': cls.encr(suffixes[0])})
+
+    def encrypted_domains(self):
+        return [self.encr(s) for s in search_tokens.email_domain_suffixes(self.email)]
 
     @classmethod
     def encrypted_email(cls, addr):

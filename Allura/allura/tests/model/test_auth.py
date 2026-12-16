@@ -757,6 +757,39 @@ class TestUserSearchTokens:
             search_tokens.decode_query(M.User, qe)
 
 
+class TestEmailAddressDomains:
+
+    def setup_method(self):
+        setup_basic_test()
+        setup_global_objects()
+
+    @staticmethod
+    def raw_domains(addr):
+        raw = M.main_doc_session.db.email_address.find_one({'_id': addr._id})
+        return [M.EmailAddress.decr(d) for d in raw['domains_encrypted']]
+
+    def test_create_sets_domains_and_change_updates_them(self):
+        addr = M.EmailAddress.create('Jane@Mail.Foo.tw')
+        session(addr).flush(addr)
+        assert self.raw_domains(addr) == ['mail.foo.tw', 'foo.tw', 'tw']
+
+        addr.email = 'jane@other.example.org'
+        session(addr).flush(addr)
+        assert self.raw_domains(addr) == ['other.example.org', 'example.org', 'org']
+
+    def test_find_by_domain_matches_full_and_parent_domains(self):
+        addr = M.EmailAddress.create('jane@mail.lookup-test.tw')
+        session(addr).flush(addr)
+
+        def found(domain):
+            return [a._id for a in M.EmailAddress.find_by_domain(domain).all()]
+
+        assert found('mail.lookup-test.tw') == [addr._id]
+        assert found('@Lookup-Test.TW.') == [addr._id]  # a parent domain, normalized like the index
+        assert found('other-lookup-test.tw') == []
+        assert found('jane@mail.lookup-test.tw') == []  # a domain only, not an address
+
+
 class TestAuditLog:
 
     @classmethod
