@@ -34,6 +34,12 @@ class MockFilter(SpamFilter):
     def check(*args, **kw):
         raise Exception("test exception")
 
+    def submit_spam(*args, **kw):
+        raise Exception("test exception")
+
+    def submit_ham(*args, **kw):
+        raise Exception("test exception")
+
 
 class MockFilter2(SpamFilter):
 
@@ -70,6 +76,15 @@ class TestSpamFilter:
         result = checker.check('this is our text')
         assert not result
         assert log.exception.called
+
+    @mock.patch('allura.lib.spam.log')
+    def test_exceptionless_submit(self, log):
+        config = {'spam.method': 'mock'}
+        entry_points = {'mock': MockFilter}
+        checker = SpamFilter.get(config, entry_points)
+        checker.submit_spam('this is our text')
+        checker.submit_ham('this is our text')
+        assert log.exception.call_count == 2
 
 
 class TestSpamFilterFunctional:
