@@ -73,6 +73,8 @@ class SpamFilter:
             result = entry_points[method]
             filter_obj = result(config)
             filter_obj.check = exceptionless(False, log=log)(filter_obj.check)
+            filter_obj.submit_spam = exceptionless(None, log=log)(filter_obj.submit_spam)
+            filter_obj.submit_ham = exceptionless(None, log=log)(filter_obj.submit_ham)
             return filter_obj
 
 

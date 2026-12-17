@@ -48,8 +48,11 @@ if AKISMET_AVAILABLE:
             self._config = akismet.Config(key=key, url=blog_url)
             akismet_client = akismet.SyncClient(config=self._config)
             self._http_client = akismet_client._http_client
-            if not akismet_client.verify_key(self._config.key, self._config.url):
-                raise Exception('Akismet key verification failed')
+            try:
+                if not akismet_client.verify_key(self._config.key, self._config.url):
+                    log.error('Akismet key verification failed')
+            except akismet.AkismetError:
+                log.exception('Akismet key verification error')
 
 
 class AkismetSpamFilter(SpamFilter):

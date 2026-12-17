@@ -27,6 +27,11 @@ from bson import ObjectId
 
 from allura.lib.spam.akismetfilter import AKISMET_AVAILABLE, AkismetSpamFilter
 
+try:
+    from akismet import AkismetError, RequestError
+except ImportError:
+    pass
+
 
 @pytest.mark.skipif(not AKISMET_AVAILABLE, reason="Akismet not available")
 class TestAkismet:
@@ -73,6 +78,21 @@ class TestAkismet:
             user_ip='some ip',
             user_agent='some browser',
             referrer='some url')
+
+    @mock.patch('allura.lib.spam.akismetfilter.log')
+    @mock.patch('allura.lib.spam.akismetfilter.akismet')
+    def test_invalid_key(self, akismet_lib, log):
+        akismet_lib.SyncClient.return_value.verify_key.return_value = False
+        AkismetSpamFilter({'spam.key': 'bad', 'base_url': 'http://localhost/'})
+        assert log.error.called
+
+    @mock.patch('allura.lib.spam.akismetfilter.log')
+    @mock.patch('allura.lib.spam.akismetfilter.akismet')
+    def test_verify_key_timeout(self, akismet_lib, log):
+        akismet_lib.AkismetError = AkismetError
+        akismet_lib.SyncClient.return_value.verify_key.side_effect = RequestError('Akismet timed out.')
+        AkismetSpamFilter({'spam.key': 'example', 'base_url': 'http://localhost/'})
+        assert log.exception.called
 
     @mock.patch('allura.lib.spam.akismetfilter.c')
     @mock.patch('allura.lib.spam.akismetfilter.request')
