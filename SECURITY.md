@@ -24,6 +24,12 @@
 - Features that are disabled by default (e.g. Trac importer) are not subject to vulnerability reports
 - A WAF is expected to be deployed in front of Allura to enforce rate-limiting and other web attacks.  Allura does not protect against them.
 
+# Not Vulnerabilities
+
+Reviewed and considered safe as-is:
+
+- https fetches through `urlopen` don't pin the validated IP (http fetches do), so DNS can be rebound between the check and the connection.  The certificate is still verified against the hostname, so a rebound connection fails the TLS handshake before any request is sent.
+
 # Code Conventions
 
 - When changing Markdown processing or HTML sanitization logic, bump the `bugfix_rev` var to invalidate existing caches.
