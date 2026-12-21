@@ -42,7 +42,7 @@ from bson import ObjectId
 
 from allura import model as M
 from allura.controllers.auth import (AuthRestController, oauth2_json_params, oauth2_default_scopes,
-                                     oauth2_grantable_scopes, oauth2_scopes_supported)
+                                     oauth2_grantable_scopes, oauth2_scopes_supported, oauth2_valid_scopes)
 from allura.lib import helpers as h
 from allura.lib import security
 from allura.lib import plugin
@@ -355,9 +355,9 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
         return scope
 
     @staticmethod
-    def _machine_registered_client(client_id: str | None) -> M.OAuth2ClientApp | None:
+    def _public_client(client_id: str | None) -> M.OAuth2ClientApp | None:
         client = M.OAuth2ClientApp.query.get(client_id=client_id) if client_id else None
-        return client if client and client.machine_registered else None
+        return client if client and client.is_public else None
 
     def validate_client_id(self, client_id: str, request: oauthlib.common.Request, *args, **kwargs) -> bool:
         if not is_cimd_client_id(client_id):
@@ -375,7 +375,7 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
         client = M.OAuth2ClientApp.query.get(client_id=client_id)
         if client is None:
             return False
-        if client.machine_registered:
+        if client.is_public:
             return https_or_loopback(redirect_uri) and redirect_uri_matches(redirect_uri, client.redirect_uris)
         return valid_redirect_uri(redirect_uri, client.redirect_uris)
 
@@ -388,12 +388,11 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
                         request: oauthlib.common.Request, *args, **kwargs) -> bool:
         if not scopes:
             return True
-        registered = self._machine_registered_client(client_id)
-        if registered is None:
+        client_app = self._public_client(client_id)
+        if client_app is None:
             # Allura never stored scopes for user-registered clients, so whatever they ask for keeps working
             return True
-        supported = oauth2_scopes_supported()
-        allowed = set(registered.scopes or supported) & set(supported)
+        allowed = set(client_app.scopes or oauth2_scopes_supported()) & set(oauth2_valid_scopes())
         return all(s in allowed for s in scopes)
 
     def validate_grant_type(self, client_id: str, grant_type: str, client: oauthlib.oauth2.Client,
@@ -418,7 +417,7 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
         return client.redirect_uris[0] if client.redirect_uris else None
 
     def is_pkce_required(self, client_id: str, request: oauthlib.common.Request) -> bool:
-        return self._machine_registered_client(client_id) is not None
+        return self._public_client(client_id) is not None
 
     def get_code_challenge(self, code: str, request: oauthlib.common.Request) -> str:
         authorization_code = M.OAuth2AuthorizationCode.query.get(authorization_code=code)
@@ -450,10 +449,10 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
         if request.client_secret or (creds and creds[1]):
             return True
         client_id = request.client_id or (creds[0] if creds else None)
-        return self._machine_registered_client(client_id) is None
+        return self._public_client(client_id) is None
 
     def authenticate_client_id(self, client_id: str, request: oauthlib.common.Request, *args, **kwargs) -> bool:
-        request.client = self._machine_registered_client(client_id)
+        request.client = self._public_client(client_id)
         return request.client is not None
 
     def validate_code(self, client_id: str, code: str, client: oauthlib.oauth2.Client,
@@ -530,7 +529,7 @@ class Oauth2Validator(oauthlib.oauth2.RequestValidator):
         elif scope:
             scopes = list(scope)
 
-        if self._machine_registered_client(request.client_id):
+        if self._public_client(request.client_id):
             # one client serves many connections (every user of a product, or one user twice), so a new grant
             # deletes nothing and a refresh deletes only the token it replaces
             if old_token:

@@ -3365,6 +3365,50 @@ class TestOAuth2MachineRegisteredClients(OAuth2MachineClientFlow, TestController
         assert M.OAuth2AccessToken.query.get(access_token=first['access_token']) is None
 
 
+class TestOAuth2PublicClients(OAuth2MachineClientFlow, TestController):
+
+    @pytest.fixture(autouse=True)
+    def oauth2_config(self):
+        with mock.patch.dict(config, {'auth.oauth2.enabled': True, 'auth.oauth2.scopes_supported': 'read write',
+                                      'auth.oauth2.scopes_private': 'dash'}):
+            yield
+
+    def test_public_pkce_client_gets_its_private_scope(self):
+        self._client('dash1', registration=None, public=True, user_id=None, scopes=['dash'])
+        r = self._authorize('dash1', pkce=False)
+        assert parse_qs(urlparse(r.location).query)['error'] == ['invalid_request']
+        r = self._exchange(self._code('dash1'), client_id='dash1', code_verifier=self.VERIFIER)
+        assert r.json['scope'] == 'dash'
+        r = self._token(client_id='dash1', grant_type='refresh_token', refresh_token=r.json['refresh_token'])
+        assert M.OAuth2AccessToken.query.get(access_token=r.json['access_token']).scopes == ['dash']
+
+    def test_private_scopes_are_not_for_other_clients(self):
+        self._client(user_id=None, scopes=['read'])
+        r = self._authorize(scope='dash')
+        assert parse_qs(urlparse(r.location).query)['error'] == ['invalid_scope']
+        # may ask for anything, but isn't granted it
+        self._client('owned', registration=None, user_id=M.User.by_username('test-user')._id)
+        self._code('owned', scope='dash')
+        assert M.OAuth2AuthorizationCode.query.get(client_id='owned').scopes == []
+
+    @mock.patch.dict(config, {'auth.oauth2.dcr.enabled': True})
+    def test_private_scopes_are_not_advertised_or_registrable(self):
+        r = self.app.get('/.well-known/oauth-authorization-server')
+        assert r.json['scopes_supported'] == ['read', 'write']
+        r = self.app.post_json('/rest/oauth2/register', {'redirect_uris': ['https://localhost/'], 'scope': 'dash'},
+                               extra_environ={'username': '*anonymous', 'REMOTE_ADDR': '203.0.113.5'}, status=400)
+        assert r.json['error'] == 'invalid_scope'
+
+    def test_never_an_unscoped_token(self):
+        self._client('dash1', registration=None, public=True, user_id=None, scopes=['dash'])
+        with mock.patch.dict(config, {'auth.oauth2.scopes_private': ''}):
+            r = self._authorize('dash1')
+            form = [f for f in r.forms.values() if f.action == 'do_authorize'][0]
+            assert form['scopes'].value == ''
+            form.submit('yes', status=400)
+        assert M.OAuth2AuthorizationCode.query.get(client_id='dash1') is None
+
+
 class TestOAuth2DynamicRegistration(OAuth2MachineClientFlow, TestController):
     URL = '/rest/oauth2/register'
     ANON = {'username': '*anonymous', 'REMOTE_ADDR': '203.0.113.5'}
@@ -3386,7 +3430,7 @@ class TestOAuth2DynamicRegistration(OAuth2MachineClientFlow, TestController):
         client = M.OAuth2ClientApp.query.get(client_id=r.json['client_id'])
         assert client.user_id is None
         assert client.registration == 'dcr'
-        assert client.machine_registered
+        assert client.is_public
         assert client.scopes == ['read']
         assert client.name == 'Some Client'
         assert client.description == ''

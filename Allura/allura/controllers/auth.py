@@ -84,15 +84,21 @@ def oauth2_scopes_supported() -> list[str]:
 
 
 def oauth2_default_scopes() -> list[str]:
-    """For a machine-registered client that asks for none: `auth.oauth2.default_scopes`, else every supported one"""
+    """For a DCR or CIMD client that asks for none: `auth.oauth2.default_scopes`, else every supported one"""
     supported = oauth2_scopes_supported()
     configured = aslist(config.get('auth.oauth2.default_scopes', ''))
     return [s for s in configured if s in supported] if configured else supported
 
 
+def oauth2_valid_scopes() -> list[str]:
+    """The supported scopes plus `auth.oauth2.scopes_private`, which are never advertised.  DCR and CIMD only store
+    supported scopes on a client, so a private one has to be put there by allura.scripts.oauth2_public_client"""
+    return oauth2_scopes_supported() + aslist(config.get('auth.oauth2.scopes_private', ''))
+
+
 def oauth2_grantable_scopes(client: M.OAuth2ClientApp | None) -> list[str]:
-    supported = oauth2_scopes_supported()
-    return [s for s in (client.scopes or []) if s in supported] if client else []
+    valid = oauth2_valid_scopes()
+    return [s for s in (client.scopes or []) if s in valid] if client else []
 
 
 class F:
@@ -1830,6 +1836,10 @@ class OAuth2AuthorizationController(BaseController):
         # the protected resources, so a client without scopes must never end up with one
         allowed = oauth2_grantable_scopes(client)
         scopes = [s for s in (request.params.get('scopes') or '').split() if s in allowed]
+        if client.public and not scopes:
+            # an unscoped token works across the whole API, too much for an app that keeps it in a browser
+            request.environ['tg.status_code_redirect'] = True
+            raise wexc.HTTPBadRequest(f'{client.name} has no scope to grant.')
 
         # values like state may be null
         credentials = oauth2_json_params(request.params['credentials'], allow_none=True)

@@ -230,6 +230,8 @@ class OAuth2ClientApp(MappedClass):
     redirect_uris = FieldProperty([str])
     # 'dcr' or 'cimd' when registered by a machine rather than by a user
     registration = FieldProperty(str, if_missing=None)
+    # set by allura.scripts.oauth2_public_client, for an app that can't keep a secret; see is_public
+    public = FieldProperty(bool, if_missing=False)
     # for the per-IP rate limit on dynamic registration; see Oauth2Validator.dcr_ip_marker
     registration_ip = FieldProperty(str, if_missing=None)
 
@@ -242,9 +244,9 @@ class OAuth2ClientApp(MappedClass):
         return cls.query.find(dict(user_id=user._id)).all()
 
     @property
-    def machine_registered(self) -> bool:
+    def is_public(self) -> bool:
         """A public client: PKCE stands in for the secret, and it may redirect to any loopback port"""
-        return self.registration in ('dcr', 'cimd')
+        return self.public or self.registration in ('dcr', 'cimd')
 
     @property
     def description_html(self):
