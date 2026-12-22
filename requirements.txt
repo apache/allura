@@ -67,7 +67,7 @@ distlib==0.4.3
     # via virtualenv
 dnspython==2.9.2
     # via pymongo
-docutils==0.23
+docutils==0.23.2
     # via
     #   -r requirements.in
     #   defopt
