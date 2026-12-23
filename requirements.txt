@@ -48,7 +48,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   defopt
     #   pytest
     #   qrcode
-crank==0.8.1
+crank==0.9.0
     # via turbogears2
 creoleparser==0.7.5
     # via pypeline
@@ -297,7 +297,7 @@ timermiddleware==0.7.0
     # via -r requirements.in
 translationstring==1.4
     # via colander
-turbogears2==2.5.0
+turbogears2==2.5.1
     # via -r requirements.in
 turbohtml==1.16.4
     # via
@@ -325,6 +325,7 @@ webhelpers2==2.1
 webob==1.8.11
     # via
     #   -r requirements.in
+    #   crank
     #   easywidgets
     #   timermiddleware
     #   turbogears2
