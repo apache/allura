@@ -65,7 +65,7 @@ from allura.controllers import BaseController
 from allura.tasks.mail_tasks import send_system_mail_to_user
 import six
 import oauthlib.oauth2
-from oauthlib.oauth2.rfc6749.errors import FatalClientError, OAuth2Error
+from oauthlib.oauth2.rfc6749.errors import AccessDeniedError, FatalClientError, InvalidRedirectURIError, OAuth2Error
 
 
 log = logging.getLogger(__name__)
@@ -1827,10 +1827,15 @@ class OAuth2AuthorizationController(BaseController):
     def do_authorize(self, yes=None, no=None):
         client_id = request.params['client_id']
         client = M.OAuth2ClientApp.query.get(client_id=client_id)
+        # values like state may be null
+        credentials = oauth2_json_params(request.params['credentials'], allow_none=True)
 
         if no:
-            flash(f'{client.name} NOT AUTHORIZED', 'error')
-            redirect('/auth/oauth/')
+            # tell the client (RFC 6749 4.1.2.1), but only at one of its own URIs: this was posted back from the form
+            redirect_uri = credentials.get('redirect_uri') or ''
+            if not self.server.auth_grant.request_validator.validate_redirect_uri(client_id, redirect_uri, request):
+                _bad_authorization_request(InvalidRedirectURIError())
+            redirect(AccessDeniedError(state=credentials.get('state')).in_uri(redirect_uri))
 
         # posted back from the consent form, so only what the client may have.  A scoped token is confined to
         # the protected resources, so a client without scopes must never end up with one
@@ -1841,8 +1846,6 @@ class OAuth2AuthorizationController(BaseController):
             request.environ['tg.status_code_redirect'] = True
             raise wexc.HTTPBadRequest(f'{client.name} has no scope to grant.')
 
-        # values like state may be null
-        credentials = oauth2_json_params(request.params['credentials'], allow_none=True)
         try:
             headers, body, status = self.server.create_authorization_response(
                 uri=request.url, http_method=request.method, body=request.body, headers=request.headers,

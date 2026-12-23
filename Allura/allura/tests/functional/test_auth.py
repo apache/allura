@@ -2791,8 +2791,13 @@ class TestOAuth2(TestController):
             'client_id': 'client_12345',
             'response_type': 'code',
             'redirect_uri': 'https://localhost/',
+            'state': 'xyz',
         })
-        r = r.forms[0].submit('no')
+        r = r.forms[0].submit('no', status=302)
+        assert r.location.startswith('https://localhost/?')
+        query = parse_qs(urlparse(r.location).query)
+        assert query['error'] == ['access_denied']
+        assert query['state'] == ['xyz']
         assert M.OAuth2AuthorizationCode.query.get(client_id='client_12345') is None
 
     @mock.patch.dict(config, {'auth.oauth2.enabled': True})
@@ -3242,6 +3247,7 @@ class TestOAuth2(TestController):
         form = self._authorize('client_12345').forms[0]
         form['credentials'].force_value(json.dumps(dict(mock_credentials, redirect_uri='https://evil.example/')))
         form.submit('yes', status=400)
+        form.submit('no', status=400)
         assert M.OAuth2AuthorizationCode.query.get(client_id='client_12345') is None
 
 
