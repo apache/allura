@@ -55,7 +55,7 @@
                 {{c.project.summary}}
             </div>
             {% endif %}
-            {% if not c.project.is_user_project %}
+            {% if not c.project.is_user_project and c.project.can_view_members() %}
             <div class="row">
             <div class="brought-by{% if c.project.icon %} with-icon{% endif %}">
                 Brought to you by:

@@ -60,6 +60,7 @@
     </h2>
     {% if not c.project.is_user_project %}
     <div class="brought-by{% if c.project.icon %} with-icon{% endif %}">
+        {% if c.project.can_view_members() %}
         Brought to you by:
         {% set admins = c.project.admins()|sort(attribute='username') %}
         {% for admin in admins[:5] %}
@@ -69,6 +70,7 @@
                 <a href="{{ admin.url() }}">{{ admin.username }}</a>{{ ',' if not loop.last }}
             {% endif %}
         {%- endfor -%}
+        {% endif %}
       <p id="detailed_ratings"><span id=stars></span></p>
     </div>
     {% endif %}

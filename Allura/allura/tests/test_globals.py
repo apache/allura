@@ -273,6 +273,17 @@ class Test():
                 '<li><a href="/u/test-admin/">Test Admin &lt;script&gt;</a> (admin)</li>'
                 '</ul></div>')
 
+    def test_macro_members_hidden(self):
+        p_nbhd = M.Neighborhood.query.get(name='Projects')
+        p_test = M.Project.query.get(shortname='test', neighborhood_id=p_nbhd._id)
+        p_test.hide_members = True
+        with h.push_config(c, project=p_test, user=M.User.anonymous()):
+            r = g.markdown_wiki.convert('[[members]] [[project_admins]]')
+        assert 'Test Admin' not in r
+        with h.push_config(c, project=p_test, user=M.User.by_username('test-admin')):
+            r = g.markdown_wiki.convert('[[members]] [[project_admins]]')
+        assert 'Test Admin' in r
+
     def test_macro_project_admins(self):
         user = M.User.by_username('test-admin')
         user.display_name = 'Test Ådmin <script>'
@@ -859,6 +870,18 @@ class Test():
                 continue
             proj_title = f'<h2><a href="{p.url()}">{p.name}</a></h2>'
             assert proj_title in r
+
+    @td.with_user_project('test-admin')
+    def test_myprojects_macro_hide_members(self):
+        p_nbhd = M.Neighborhood.query.get(name='Projects')
+        p_test = M.Project.query.get(shortname='test', neighborhood_id=p_nbhd._id)
+        p_test.hide_members = True
+        ThreadLocalODMSession.flush_all()
+        h.set_context('u/test-admin', 'wiki', neighborhood='Users')
+        link = f'<a href="{p_test.url()}">'
+        assert link in g.markdown_wiki.convert('[[my_projects]]')
+        with h.push_config(c, user=M.User.anonymous()):
+            assert link not in g.markdown_wiki.convert('[[my_projects]]')
 
     def test_hideawards_macro(self):
         p_nbhd = M.Neighborhood.query.get(name='Projects')

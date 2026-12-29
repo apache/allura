@@ -126,8 +126,8 @@ class ForgeUserStatsController(BaseController):
 
         categories = {}
         for p in self.user.my_projects():
-            # my_projects() is unfiltered; don't expose projects the viewer can't read
-            if self.user != c.user and not has_access(p, 'read'):
+            # my_projects() is unfiltered; don't expose projects or memberships the viewer can't see
+            if self.user != c.user and not (has_access(p, 'read') and p.can_view_members()):
                 continue
             for cat in p.trove_topic:
                 cat = M.TroveCategory.query.get(_id=cat)

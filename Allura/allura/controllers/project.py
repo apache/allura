@@ -268,7 +268,7 @@ class NeighborhoodController:
             'options': [{
                 'value': u.username,
                 'label': f'{u.display_name} ({u.username})'
-            } for u in p.users()]
+            } for u in (p.users() if p.can_view_members() else [])]
         }
 
 
@@ -377,6 +377,8 @@ class ProjectController(FeedController):
     @expose('jinja:allura:templates/members.html')
     @with_trailing_slash
     def _members(self, **kw):
+        if not c.project.can_view_members():
+            raise exc.HTTPNotFound
         users = []
         admins = []
         developers = []
@@ -452,7 +454,7 @@ class ProjectController(FeedController):
 
     @expose('json:')
     def users(self, **kw):
-        users = c.project.users()
+        users = c.project.users() if c.project.can_view_members() else []
         if c.user and c.user in users:
             users.remove(c.user)
             users.insert(0, c.user)

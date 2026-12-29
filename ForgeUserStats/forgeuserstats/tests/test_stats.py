@@ -67,6 +67,20 @@ class TestStats(TestController):
                          extra_environ=dict(username='test-user'))
         assert 'Seekrit' in r
 
+    @td.with_user_project('test-user')
+    def test_hide_members_project_category_not_shown(self):
+        cat = M.TroveCategory(trove_cat_id=9999, trove_parent_id=0, shortname='seekrit',
+                              fullname='Topic :: Seekrit', fullpath='Topic :: Seekrit')
+        project = M.Project.query.get(shortname='test')
+        project.trove_topic = [cat._id]
+        project.hide_members = True
+        ThreadLocalODMSession.flush_all()
+
+        r = self.app.get('/u/test-user/userstats/', extra_environ=dict(username='*anonymous'))
+        assert 'Seekrit' not in r
+        r = self.app.get('/u/test-user/userstats/', extra_environ=dict(username='test-user'))
+        assert 'Seekrit' in r
+
     @td.with_user_project('test-admin')
     @td.with_tool('test', 'wiki', mount_point='wiki', mount_label='wiki', username='test-admin')
     def test_wiki_stats(self):

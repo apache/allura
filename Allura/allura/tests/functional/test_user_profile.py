@@ -20,6 +20,8 @@ import tg
 from ming.odm import ThreadLocalODMSession
 
 from alluratest.controller import TestRestApiBase
+from allura.ext.user_profile.user_main import ProjectsSection
+from allura.lib import helpers as h
 from allura.model import Project, User
 from allura.tests import decorators as td
 from allura.tests import TestController
@@ -81,6 +83,25 @@ class TestUserProfile(TestDiscussBase):
         assert 'tools' in sections
         assert 'Admin' in r.html.find(None, 'tools').getText()
         assert 'skills' not in sections
+
+    def test_projects_section_hide_members(self):
+        project = Project.query.get(shortname='test')
+        user = User.by_username('test-user')
+        project.add_user(user, ['Developer'])
+        ThreadLocalODMSession.flush_all()
+
+        def shown_to(viewer):
+            with h.push_config(tg.tmpl_context, user=viewer, project=None):
+                return project in ProjectsSection(user, None).get_projects()
+
+        assert shown_to(User.anonymous())
+
+        project.hide_members = True
+        ThreadLocalODMSession.flush_all()
+        assert not shown_to(User.anonymous())
+        assert not shown_to(User.by_username('test-user-1'))
+        assert shown_to(user)
+        assert shown_to(User.by_username('test-admin'))
 
     @td.with_user_project('test-admin')
     @mock.patch.dict(tg.config, {'use_gravatar': 'true'})

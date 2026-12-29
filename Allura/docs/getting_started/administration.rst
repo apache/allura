@@ -368,6 +368,19 @@ After clicking "Delete" you will see a confirmation page. It shows which
 projects are going to be deleted and which are failed to parse, so you can go
 back and edit your input.
 
+Hiding project members
+======================
+
+Set :code:`hide_members` on a project to stop showing who its members are, for example in the project header, on the
+:code:`/_members/` page and in the REST API.  Members of the project, neighborhood admins and site admins can still see
+them.  It applies to subprojects too.
+
+There is no web interface for this setting, so it must be set in the database.  For example, in a mongo shell:
+
+.. code-block:: javascript
+
+    db.project.updateOne({shortname: 'myproject', neighborhood_id: ObjectId('...')}, {$set: {hide_members: true}})
+
 Using Projects and Tools
 ========================
 

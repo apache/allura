@@ -736,6 +736,23 @@ class TestDoap(TestRestApiBase):
         assert (list(user.find(self.foaf + 'homepage').items())[0][1] ==
                 'http://localhost/u/test-admin/')
 
+    def test_hide_members(self):
+        project = M.Project.query.get(shortname='test')
+        project.add_user(M.User.by_username('test-user'), ['Developer'])
+        project.hide_members = True
+        ThreadLocalODMSession.flush_all()
+
+        anon = {'username': '*anonymous'}
+        p = self.app.get('/rest/p/test?doap', extra_environ=anon).xml.find(self.ns + 'Project')
+        assert p.findall(self.ns + 'maintainer') == []
+        assert p.findall(self.ns + 'developer') == []
+        assert self.app.get('/rest/p/test/', extra_environ=anon).json['developers'] == []
+
+        p = self.app.get('/rest/p/test?doap').xml.find(self.ns + 'Project')
+        assert len(p.findall(self.ns + 'maintainer')) == 1
+        assert len(p.findall(self.ns + 'developer')) == 1
+        assert 'test-user' in [d['username'] for d in self.app.get('/rest/p/test/').json['developers']]
+
     @td.with_tool('test', 'Tickets', 'bugs')
     @td.with_tool('test', 'Tickets', 'private-bugs')
     def test_project_data_tools(self):

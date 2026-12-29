@@ -213,6 +213,32 @@ class TestProjectHome(TestController):
         assert '<td><a href="/u/test-admin/profile/">test-admin</a></td>' in r
         assert '<td>Admin</td>' in r
 
+    def test_hide_members(self):
+        project = M.Project.query.get(shortname='test')
+        project.add_user(M.User.by_username('test-user-0'), ['Member'])
+        project.hide_members = True
+        ThreadLocalODMSession.flush_all()
+
+        for username in ('*anonymous', 'test-user-1'):
+            env = {'username': username}
+            self.app.get('/p/test/_members/', extra_environ=env, status=404)
+            assert self.app.get('/p/test/users', extra_environ=env).json['options'] == []
+            assert 'Brought to you by' not in self.app.get('/p/test/search/', extra_environ=env)
+
+        for username in ('test-user-0', 'test-admin', 'root'):
+            env = {'username': username}
+            assert '<td>Test Admin</td>' in self.app.get('/p/test/_members/', extra_environ=env)
+            assert self.app.get('/p/test/users', extra_environ=env).json['options']
+            assert 'Brought to you by' in self.app.get('/p/test/search/', extra_environ=env)
+
+    def test_hide_members_subproject(self):
+        project = M.Project.query.get(shortname='test')
+        project.hide_members = True
+        ThreadLocalODMSession.flush_all()
+        sub1 = M.Project.query.get(shortname='test/sub1')
+        assert not sub1.can_view_members(M.User.anonymous())
+        assert sub1.can_view_members(M.User.by_username('test-admin'))
+
     def test_toolaccess_before_subproject(self):
         self.app.extra_environ = {'username': 'test-admin'}
         # Add the subproject with a wiki.

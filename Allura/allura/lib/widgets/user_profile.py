@@ -148,7 +148,7 @@ class ProjectsSectionBase(SectionBase):
             project
             for project in self.user.my_projects()
             if project != c.project
-            and (self.user == c.user or h.has_access(project, 'read'))
+            and (self.user == c.user or (h.has_access(project, 'read') and project.can_view_members()))
             and not project.is_nbhd_project
             and not project.is_user_project]
 

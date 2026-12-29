@@ -280,6 +280,7 @@ class Project(SearchIndexable, MappedClass, ActivityNode, ActivityObject):
     trove_environment = FieldProperty([S.ObjectId])
     tracking_id = FieldProperty(str, if_missing='')
     is_nbhd_project = FieldProperty(bool, if_missing=False)
+    hide_members = FieldProperty(bool, if_missing=False)
     features = FieldProperty([str])
     rating = FieldProperty(float, if_missing=0)
 
@@ -1045,6 +1046,16 @@ class Project(SearchIndexable, MappedClass, ActivityNode, ActivityObject):
         """Find all the users who have 'Admin' role for this project"""
         return self.users_with_role('Admin')
 
+    def can_view_members(self, user: User | None = None) -> bool:
+        root = self.root_project
+        if not root.hide_members:
+            return True
+        if user is None:
+            user = c.user
+        if user.is_anonymous():
+            return False
+        return has_access(root, 'admin', user=user) or user in self.users() or security.is_site_admin(user)
+
     def user_in_project(self, username):
         from .auth import User
         u = User.by_username(username)
@@ -1288,7 +1299,7 @@ class Project(SearchIndexable, MappedClass, ActivityNode, ActivityObject):
             preferred_support_tool=self.support_page,
             preferred_support_url=self.support_page_url,
             developers=[u.__json__()
-                        for u in self.users_with_role('Developer')],
+                        for u in self.users_with_role('Developer')] if self.can_view_members() else [],
             tools=[self.app_instance(t) for t in self.app_configs if h.has_access(t, 'read')],
             labels=list(self.labels),
             categories={n: [t.__json__() for t in ts]
@@ -1370,7 +1381,8 @@ class Project(SearchIndexable, MappedClass, ActivityNode, ActivityObject):
             ET.SubElement(award, 'beer:awardedAt').text = a.granted_by_neighborhood.name
 
         # Maintainers
-        admins = self.admins()
+        can_view_members = self.can_view_members()
+        admins = self.admins() if can_view_members else []
         for u in admins:
             person = ET.SubElement(project, 'maintainer')
             person = ET.SubElement(person, 'foaf:Person', {
@@ -1381,7 +1393,7 @@ class Project(SearchIndexable, MappedClass, ActivityNode, ActivityObject):
             ET.SubElement(person, 'foaf:homepage', {'rdf:resource': h.absurl(u.url())})
 
         # Developers
-        devs = [u for u in self.users_with_role('Developer') if u not in admins]
+        devs = [u for u in self.users_with_role('Developer') if u not in admins] if can_view_members else []
         for u in devs:
             person = ET.SubElement(project, 'developer')
             person = ET.SubElement(person, 'foaf:Person', {

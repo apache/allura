@@ -330,7 +330,8 @@ def my_projects(category=None, sort='last_updated',
 
     ids = []
     for p in myproj_user.my_projects():
-        ids.append(p._id)
+        if myproj_user == c.user or p.can_view_members():
+            ids.append(p._id)
 
     initial_q = dict(_id={'$in': ids})
     return get_projects_for_macro(
@@ -443,6 +444,8 @@ def img(src=None, **kw):
 
 @macro()
 def project_admins():
+    if not c.project.can_view_members():
+        return ''
     admins = c.project.users_with_role('Admin')
     from allura.lib.widgets.macros import ProjectAdmins
     output = ((dict(
@@ -457,6 +460,8 @@ def project_admins():
 
 @macro()
 def members(limit=20):
+    if not c.project.can_view_members():
+        return ''
     from allura.lib.widgets.macros import Members
     limit = asint(limit)
     admins = set(c.project.users_with_role('Admin'))
