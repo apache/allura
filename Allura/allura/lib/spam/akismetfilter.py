@@ -18,6 +18,7 @@
 import logging
 import os
 
+from paste.deploy.converters import asbool
 from tg import request
 from tg import tmpl_context as c
 
@@ -64,17 +65,22 @@ class AkismetSpamFilter(SpamFilter):
 
         spam.method = akismet
         spam.key = <your Akismet key here>
+
+    If ``debug = true`` then requests are marked as tests, so Akismet responds normally but doesn't learn from them.
     """
 
     def __init__(self, config):
         if not AKISMET_AVAILABLE:
             raise ImportError('akismet not available')
         self.service = AkismetWithoutStartupVerify(config['spam.key'], config['base_url'])
+        self.is_test = asbool(config.get('debug', False))
 
     def get_data(self, text, artifact=None, user=None, content_type='comment', request=None, **kw):
         # Docs: https://akismet.com/development/api/
         kw['comment_content'] = text
         kw['comment_type'] = content_type
+        if self.is_test:
+            kw['is_test'] = 1
         if artifact:
             try:
                 # if its a comment, get wiki, ticket, etc URL

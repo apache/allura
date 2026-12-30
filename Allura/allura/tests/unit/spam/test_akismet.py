@@ -179,6 +179,19 @@ class TestAkismet:
                              )
         self.akismet.service.submit_ham.assert_called_once_with(**expected_data)
 
+    @pytest.mark.parametrize('debug', ['true', 'false'])
+    @mock.patch('allura.lib.spam.akismetfilter.request', mock.Mock(headers={}, remote_addr='some ip'))
+    @mock.patch('allura.lib.spam.akismetfilter.c', mock.Mock(user=None))
+    @mock.patch('allura.lib.spam.akismetfilter.AkismetWithoutStartupVerify')
+    def test_debug_sends_is_test(self, service_cls, debug):
+        akismet = AkismetSpamFilter({'spam.key': 'example', 'base_url': 'http://localhost/', 'debug': debug})
+        akismet.check(self.content)
+        akismet.submit_spam(self.content)
+        akismet.submit_ham(self.content)
+        service = service_cls.return_value
+        for method in (service.comment_check, service.submit_spam, service.submit_ham):
+            assert method.call_args.kwargs.get('is_test') == (1 if debug == 'true' else None)
+
     @mock.patch('allura.lib.spam.akismetfilter.c')
     def test_submit_ham_with_artifact(self, c):
         c.user = None
