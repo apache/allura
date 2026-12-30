@@ -136,7 +136,7 @@ legacy-cgi==2.6.2 ; python_full_version >= '3.13'
     #   webob
 lxml==6.2.1
     # via -r requirements.in
-markdown==3.11.4
+markdown==3.11.5
     # via
     #   -r requirements.in
     #   markdown-checklist
@@ -291,7 +291,7 @@ termcolor==3.3.0
     # via pytest-sugar
 testfixtures==12.4.0
     # via -r requirements.in
-textile==4.0.7
+textile==4.0.8
     # via pypeline
 timermiddleware==0.7.0
     # via -r requirements.in
@@ -299,7 +299,7 @@ translationstring==1.4
     # via colander
 turbogears2==2.5.0
     # via -r requirements.in
-turbohtml==1.16.4
+turbohtml==1.19.0
     # via
     #   -r requirements.in
     #   pypeline
